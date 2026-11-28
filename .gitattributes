@@ -174,3 +174,8 @@ LightingData.asset     binary
 # *.anim stays Unity YAML elsewhere; this later rule only covers the CS2 set.
 *.bin                          lfs
 Assets/Resources/CS2/**/*.anim lfs
+
+# Store the small xLua native libraries directly in Git.
+"/Assets/Plugins 1/**/libxlua.so" -lfs -filter -diff -merge -text
+"/Assets/Plugins 1/**/xlua.dll"   -lfs -filter -diff -merge -text
+"/Assets/Plugins 1/iOS/libxlua.a" -lfs -filter -diff -merge -text
