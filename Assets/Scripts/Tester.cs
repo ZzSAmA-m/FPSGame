@@ -1,7 +1,9 @@
 
 using System.Threading.Tasks;
+using Core.Event;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
+using ZUI;
 public class Tester : MonoBehaviour
 {
 
@@ -13,7 +15,6 @@ public class Tester : MonoBehaviour
     }
     async UniTask TestFunc()
     {
-        GameModule.UI.Show<TestWindow>();
         GameModule.UI.Show<CrossHairUI>();
     }
 

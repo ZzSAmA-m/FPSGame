@@ -4,11 +4,13 @@ using System.Text;
 using Core.Utility;
 using GamePlay.Player;
 using GamePlay.Player.Combat;
+using GamePlay.Player.Presentation;
 using GamePlay.Player.Simulation;
 using Network.Server.Combat;
 using Unity.Pipeline.Commands;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Playables;
 
 namespace FPSGame.Editor.Validation
 {
@@ -22,7 +24,7 @@ namespace FPSGame.Editor.Validation
             if (EditorApplication.isPlayingOrWillChangePlaymode) return "REFUSED 请先退出 Play Mode。";
             var report=new StringBuilder(); int passed=0;
             void Test(string name,Action test){test();passed++;report.AppendLine("PASS "+name);}
-            Test("真实 Animator 仅按手动步长推进，同帧补算拥有独立姿态",TestManualTime);
+            Test("两拍之间保持权威头部俯仰，后续模拟拍继续推进动画",TestManualTime);
             Test("固定步长动作支持准备、开火、换弹与切枪，关闭恢复动画设置",TestWeaponActions);
             Test("远端根节点加骨骼插值与历史快照对重建的头身几何一致",TestReconstruction);
             Test("远端覆盖可恢复且重复应用不累计骨骼偏移",TestRemoteRestore);
@@ -33,17 +35,39 @@ namespace FPSGame.Editor.Validation
         static void Near(Vector3 a,Vector3 b,string message)=>Require(Vector3.Distance(a,b)<.0001f,message+" error="+Vector3.Distance(a,b));
         static void TestManualTime()
         {
-            using var s=new Scope();
-            var actor=s.Actor;
-            s.Pose.StepServer(0);
-            float a=actor.GetCurrentAnimatorStateInfo(0).normalizedTime;
+            using var s = new Scope();
+            var actor = s.Actor;
+            var aim = s.Root.GetComponent<PlayerAimPoseController>();
+            Require(actor.playableGraph.GetTimeUpdateMode() == DirectorUpdateMode.Manual,
+                "服务器 Animator 仍参与渲染帧的自动求值。");
+
+            s.Brain.Sight.ApplyAngles(0f, 0f);
+            s.Pose.StepServer(0f);
+            Quaternion neutralHead = s.Pose.HeadBone.rotation;
+            s.Brain.Sight.ApplyAngles(0f, 40f);
+            s.Pose.StepServer(0f);
+            Quaternion aimedHead = s.Root.transform.rotation * s.Pose.CapturePose().headRotation;
+            Require(Quaternion.Angle(neutralHead, aimedHead) > 35f, "测试角色未保持明显的俯仰角。");
+
+            // 在手动图上，空渲染帧只经过表现回调。显式调用 Animator.Update 会强制重新求值。
+            float before = actor.GetCurrentAnimatorStateInfo(0).normalizedTime;
+            Invoke(aim, "Update");
+            Invoke(s.Pose, "Update");
+            Invoke(aim, "LateUpdate");
+            Invoke(s.Pose, "LateUpdate");
+            Require(Quaternion.Angle(s.Pose.HeadBone.rotation, aimedHead) < .05f,
+                "没有模拟 Tick 的帧回写了权威头部旋转。");
+            Require(Mathf.Abs(actor.GetCurrentAnimatorStateInfo(0).normalizedTime - before) < .00001f,
+                "没有模拟 Tick 的帧推进了服务器动画。");
+
             s.Pose.StepServer(SimTime.StepSeconds);
-            float b=actor.GetCurrentAnimatorStateInfo(0).normalizedTime;
+            float firstTick = actor.GetCurrentAnimatorStateInfo(0).normalizedTime;
             s.Pose.StepServer(SimTime.StepSeconds);
-            float c=actor.GetCurrentAnimatorStateInfo(0).normalizedTime;
-            Require(b>a && c>b && actor.speed==0,"每个补算 Tick 必须独立推进动画。");
+            float secondTick = actor.GetCurrentAnimatorStateInfo(0).normalizedTime;
+            Require(firstTick > before && secondTick > firstTick, "每个补算 Tick 必须独立推进动画。");
             actor.Update(.2f);
-            Require(Mathf.Abs(actor.GetCurrentAnimatorStateInfo(0).normalizedTime-c)<.00001f,"自动求值不得额外推进服务器动画。");
+            Require(Mathf.Abs(actor.GetCurrentAnimatorStateInfo(0).normalizedTime - secondTick) < .00001f,
+                "零速时显式求值不应推进服务器动画时间。");
             Require(s.Pose.CapturePose().IsValid && s.Brain.Hitboxes.Capture().IsValid,"手动采样姿态无效。");
         }
         static void TestWeaponActions()
@@ -61,6 +85,13 @@ namespace FPSGame.Editor.Validation
             Require(fired && holder.CurrentSlot==GamePlay.HoldSystem.WeaponSlot.Rifle,"真实武器动作链路未完成。");
             s.Actor.speed=0; s.Pose.Shutdown();
             Require(!s.Pose.IsServerDriven && s.Actor.speed==1,"关闭没有恢复原始动画时钟。");
+
+            var graph = s.Actor.playableGraph;
+            graph.SetTimeUpdateMode(DirectorUpdateMode.UnscaledGameTime);
+            s.Pose.InitializeServer();
+            Require(graph.GetTimeUpdateMode() == DirectorUpdateMode.Manual, "重新启动服务器后应接管动画时钟。");
+            s.Pose.Shutdown();
+            Require(graph.GetTimeUpdateMode() == DirectorUpdateMode.UnscaledGameTime, "关闭后没有恢复原图的非缩放时钟。");
         }
         static void TestReconstruction()
         {

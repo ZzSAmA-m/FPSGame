@@ -5,19 +5,21 @@ namespace Core.ZLog
     /// </summary>
     public enum LogChannel
     {
-        /// <summary>未归类的日志。</summary>
+        /// <summary>未归类的日志</summary>
         Default,
 
-        /// <summary>输入。</summary>
+        /// <summary>输入</summary>
         Input,
 
-        /// <summary>网络。</summary>
+        /// <summary>网络</summary>
         Network,
 
-        /// <summary>玩法。</summary>
+        /// <summary>玩法</summary>
         GamePlay,
 
-        /// <summary>事件。</summary>
+        /// <summary>事件</summary>
         Event,
+        /// <summary>U</summary>
+        UI,
     }
 }

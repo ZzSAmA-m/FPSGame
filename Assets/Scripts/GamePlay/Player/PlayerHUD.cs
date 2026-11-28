@@ -43,8 +43,10 @@ namespace GamePlay.Player
 
             const float margin = 16f;
             float height = _style.lineHeight * 2f + _style.padding.vertical;
-            var area = new Rect(margin, Screen.height - margin - height, Screen.width - margin * 2f, height);
-            string text = $"[{state.Armor}]{state.Health}\n{rounds}/{reserveRounds}";
+            // 左下角最底下一行留给 Canvas 上的血量。
+            float healthRowHeight = Screen.height * 0.05f;
+            var area = new Rect(margin, Screen.height - healthRowHeight - margin - height, Screen.width - margin * 2f, height);
+            string text = $"[{state.Armor}]\n{rounds}/{reserveRounds}";
             Color previousColor = GUI.color;
             GUI.color = Color.black;
             GUI.Label(new Rect(area.x + 1f, area.y + 1f, area.width, area.height), text, _style);

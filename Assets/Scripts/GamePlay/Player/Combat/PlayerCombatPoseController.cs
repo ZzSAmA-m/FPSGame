@@ -4,6 +4,7 @@ using GamePlay.Player.Presentation;
 using GamePlay.Player.Simulation;
 using GamePlay.Player.Simulation.Reconciliation;
 using UnityEngine;
+using UnityEngine.Playables;
 
 namespace GamePlay.Player.Combat
 {
@@ -22,6 +23,8 @@ namespace GamePlay.Player.Combat
         private bool _serverDriven;
         private float _animationSpeed;
         private AnimatorCullingMode _cullingMode;
+        private PlayableGraph _serverAnimationGraph;
+        private DirectorUpdateMode _previousGraphUpdateMode;
         private PlayerCombatPose _serverPose;
         private PlayerCombatPose _remotePose;
         private bool _remoteApplied;
@@ -54,6 +57,11 @@ namespace GamePlay.Player.Combat
             _animation?.SetServerDriven(true);
             _aim?.SetServerDriven(true);
             StepServer(0f);
+
+            // 首拍已初始化动画图。手动驱动可防止渲染帧把骨骼写回动画原姿势。
+            _serverAnimationGraph = _animator.playableGraph;
+            _previousGraphUpdateMode = _serverAnimationGraph.GetTimeUpdateMode();
+            _serverAnimationGraph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
         }
 
         public void StepServer(float deltaTime)
@@ -123,6 +131,9 @@ namespace GamePlay.Player.Combat
             _motion?.SetServerDriven(false);
             _animation?.SetServerDriven(false);
             _aim?.SetServerDriven(false);
+            if (_serverAnimationGraph.IsValid())
+                _serverAnimationGraph.SetTimeUpdateMode(_previousGraphUpdateMode);
+            _serverAnimationGraph = default;
             if (_animator != null)
             {
                 _animator.speed = _animationSpeed;

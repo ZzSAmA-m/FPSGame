@@ -11,6 +11,7 @@ namespace GamePlay.Player
     public sealed class PlayerController : NetworkBehaviour
     {
         PlayerBrain _brain;
+        private LocalHealthHudBridge _healthHud;
 
         void Awake()
         {
@@ -56,10 +57,14 @@ namespace GamePlay.Player
             _brain.Motion.SetView(EPlayerModelType.FP);
             _brain.Camera.AttachCamera2Player();
             _brain.Sight.EnableLook();
+            if (netIdentity != null && isLocalPlayer)
+                _healthHud = LocalHealthHudBridge.Bind(_brain.Stats);
         }
 
         public override void OnStopLocalPlayer()
         {
+            _healthHud?.Stop();
+            _healthHud = null;
             _brain.Stats.OnLifeStateChanged -= PublishLocalInputAvailability;
             PublishLocalInputAvailability(PlayerLifeState.Uninitialized);
             _brain.Sight.DisableLook();

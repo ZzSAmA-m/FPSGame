@@ -1,0 +1,5 @@
+// 此文件由 UIScriptGenerator 更新。业务代码可写在同名 partial 类中。
+[global::ZUI.UINodeAttribute(global::ZUI.UIType.{{UI_TYPE}}, {{RESOURCE_PATH}}, IsModal = {{IS_MODAL}})]
+public partial class {{CLASS_NAME}} : global::ZUI.UINode
+{
+{{FIELDS}}}
