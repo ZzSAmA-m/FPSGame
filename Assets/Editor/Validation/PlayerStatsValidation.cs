@@ -463,7 +463,8 @@ namespace FPSGame.Editor.Validation
 
         private static void TestPrefabConfiguration()
         {
-            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player/Player.prefab");
+            string playerPath = AssetDatabase.GUIDToAssetPath("6ba07c36370c4394bb887d4cba5fa9ad");
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(playerPath);
             Require(prefab != null && prefab.GetComponents<PlayerStatsController>().Length == 1,
                 "玩家预制体必须包含唯一数值控制器。");
             var serialized = new SerializedObject(prefab.GetComponent<PlayerStatsController>());

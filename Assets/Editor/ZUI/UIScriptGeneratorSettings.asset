@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 29d915f8520a4620bcd43c6a8fae4e6c, type: 3}
+  m_Name: UIScriptGeneratorSettings
+  m_EditorClassIdentifier:
+  rules:
+  - prefix: txt_
+    typeName: TMPro.TMP_Text, Unity.TextMeshPro
+  - prefix: img_
+    typeName: UnityEngine.UI.Image, UnityEngine.UI
+  - prefix: btn_
+    typeName: UnityEngine.UI.Button, UnityEngine.UI
+  - prefix: slider_
+    typeName: UnityEngine.UI.Slider, UnityEngine.UI
+  - prefix: toggle_
+    typeName: UnityEngine.UI.Toggle, UnityEngine.UI
+  - prefix: input_
+    typeName: TMPro.TMP_InputField, Unity.TextMeshPro
+  - prefix: rect_
+    typeName: UnityEngine.RectTransform, UnityEngine.CoreModule
+  - prefix: go_
+    typeName: UnityEngine.GameObject, UnityEngine.CoreModule

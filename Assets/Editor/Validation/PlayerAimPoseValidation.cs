@@ -21,7 +21,7 @@ namespace FPSGame.Editor.Validation
     /// <summary>真实资源的 TP 瞄准叠加和共享骨架 FP 隔离验证；只在预览场景采样。</summary>
     public static class PlayerAimPoseValidation
     {
-        private const string PlayerPath = "Assets/Prefabs/Player/Player.prefab";
+        private static string PlayerPath => AssetDatabase.GUIDToAssetPath("6ba07c36370c4394bb887d4cba5fa9ad");
         private const string GunPath = "Assets/SO/GunData/Definitions/AK47SO.asset";
         private static bool _running;
         private static readonly string[] SpineNames = { "spine_0", "spine_1", "spine_2", "spine_3" };

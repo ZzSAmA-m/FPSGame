@@ -70,11 +70,13 @@
   <Project Path="Unity.AI.Navigation.csproj" />
   <Project Path="Unity.Collections.CodeGen.csproj" />
   <Project Path="Telepathy.csproj" />
+  <Project Path="Utility.csproj" />
   <Project Path="Unity.VisualScripting.SettingsProvider.Editor.csproj" />
   <Project Path="UnityEditor.UI.Analytics.csproj" />
   <Project Path="PrimeTween.Runtime.csproj" />
   <Project Path="Unity.PathTracing.Runtime.csproj" />
   <Project Path="UniTask.TextMeshPro.csproj" />
+  <Project Path="ObjectPool.csproj" />
   <Project Path="Unity.PathTracing.Editor.csproj" />
   <Project Path="ParrelSync.csproj" />
   <Project Path="Event.csproj" />

@@ -1,0 +1,18 @@
+{
+    "name": "ObjectPool",
+    "rootNamespace": "ObjectPool",
+    "references": [
+        "GUID:3cb05c742f6c98247aa52712518c767e",
+        "GUID:a3683238f54a90447a1369ca5e8e8288",
+        "GUID:bade3bc4b36beec4da300a4d48b3b034"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
