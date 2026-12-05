@@ -18,7 +18,7 @@ namespace Audio
         {
             LoadAudioResData();
         }
-        public AudioClip RequestClip(ref string name)
+        public AudioClip RequestClip(in string name)
         {  
             if(_clips.TryGetValue(name,out var clip))
             {
@@ -32,15 +32,18 @@ namespace Audio
         private void LoadAudioResData()
         {
             var packs=Resources.LoadAll<AudioResourcePack>($"{_loadPath}");
+            StringBuilder sb=new("已加载的Clip:\n");
             foreach(var pack in packs)
             {
                 _packs.Add(pack.name,pack);
                 foreach(var clip in pack.Clips)
                 {
-                    _clips.Add(clip.name,clip);
+                    _clips.Add($"{pack.name}.{clip.name}",clip);
+                    sb.AppendLine($"{pack.name}.{clip.name}");
                 }
             }
-            ZLog.Log($"已加载 {_packs.Count} 个音频包, {_clips.Count} 个Clip");
+            ZLog.Log<AudioResourceManager>($"已加载 {_packs.Count} 个音频包, {_clips.Count} 个Clip",frequency:LogFrequency.Low);
+            ZLog.Log<AudioResourceManager>(sb.ToString(),frequency:LogFrequency.Low);
         }
 
     }

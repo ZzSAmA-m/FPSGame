@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Core.ZLog;
 using UnityEngine;
 
 namespace Audio
@@ -16,8 +17,17 @@ namespace Audio
             Init();
         }
 
-
-
+        public void Play(int id,AudioClip clip,bool spatialize=true)
+        {
+            if(_channels.TryGetValue(id,out var channel))
+            {
+                channel.Play(clip,spatialize);
+            }
+            else
+            {
+                ZLog.LogError<AudioPlayer>("无此channel id: "+id);
+            }
+        }
 
     }
 }

@@ -14,7 +14,7 @@ namespace Audio
             private Weapon(){}
             public static readonly int DEFAULT=GenerateChannelName<Weapon>("DEFAULT");
             public static readonly int FIRE=GenerateChannelName<Weapon>("FIRE");
-
+            public static readonly int RELOAD=GenerateChannelName<Weapon>("RELOAD");
 
         }
 

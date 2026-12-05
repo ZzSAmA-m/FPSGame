@@ -3,7 +3,7 @@ namespace Audio
 {
     public interface IAudioResourceProvider
     {
-        public AudioClip RequestClip(ref string name);
+        public AudioClip RequestClip(in string name);
     }
 
 }
