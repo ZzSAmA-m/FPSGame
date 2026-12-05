@@ -67,5 +67,7 @@
         "*.sln": "*.csproj",
         "*.slnx": "*.csproj"
     },
-    "dotnet.defaultSolution": "FPSGame.slnx"
+    "dotnet.defaultSolution": "FPSGame.slnx",
+    "dotnet.projects.enableFileBasedPrograms": false,
+    "dotnet.preferCSharpExtension": true
 }

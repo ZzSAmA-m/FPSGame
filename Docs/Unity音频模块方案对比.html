@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="拆解三个开源 Unity 游戏框架的音频模块，比较类职责、播放链路、对象复用和 3D 音频。">
+<title>Unity 游戏框架音频模块对比</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #1a2533;
+    --muted: #4b5c6c;
+    --paper: #f1f4f5;
+    --white: #fff;
+    --line: #dce4e8;
+    --link: #075c67;
+    --mint: #e1f3ef;
+    --navy: #172d3b;
+    --radius: 15px;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-padding-top: 85px; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.75 "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  a { color: var(--link); text-underline-offset: .2em; }
+  a:hover { text-decoration-thickness: 2px; }
+  :focus-visible { outline: 3px solid #a75500; outline-offset: 3px; }
+  code { font: .9em/1.5 "Cascadia Mono", Consolas, "Microsoft YaHei", monospace; padding: .08em .32em; border-radius: 4px; background: #edf2f4; color: #173d55; overflow-wrap: anywhere; }
+  h1, h2, h3 { line-height: 1.28; letter-spacing: -.025em; }
+  h2 { margin: 0 0 .5em; font-size: clamp(24px, 3vw, 33px); }
+  h3 { margin: 1.45em 0 .48em; font-size: 20px; }
+  p { margin: .55em 0 1em; }
+  ul, ol { padding-inline-start: 1.45em; margin: .5em 0 1em; }
+  li + li { margin-top: .48em; }
+  .wrap { width: min(1200px, calc(100% - 48px)); margin: 0 auto; }
+  .hero { background: linear-gradient(112deg, #162b39 15%, #16424a 100%); color: #fff; }
+  .hero-inner { padding: 53px 0 46px; display: grid; gap: 35px; grid-template-columns: minmax(0, 3fr) minmax(220px, 1fr); align-items: center; }
+  .hero h1 { margin: 0 0 14px; font-size: clamp(31px, 5vw, 55px); font-weight: 750; }
+  .hero p { margin: 0; max-width: 760px; font-size: 17px; color: #e0eef1; }
+  .hero .meta { font-size: 14px; color: #b7d9df; margin-top: 20px; }
+  .hero svg { width: 100%; max-height: 135px; color: #6cd6c4; }
+  .nav-shell { position: sticky; top: 0; z-index: 2; background: #fbfcfd; border-bottom: 1px solid var(--line); }
+  nav { display: flex; align-items: center; gap: 8px 19px; padding: 11px 0; flex-wrap: wrap; }
+  nav a { display: block; padding: 4px 3px; font-size: 14px; color: var(--ink); font-weight: 650; white-space: nowrap; }
+  main { padding: 26px 0 45px; }
+  main > section { --accent: #147470; background: var(--white); border: 1px solid var(--line); border-top: 4px solid var(--accent); border-radius: var(--radius); padding: clamp(19px, 3.2vw, 36px); margin-bottom: 22px; }
+  #game-framework { --accent: #286e81; }
+  #qframework { --accent: #194ca0; }
+  #htframework { --accent: #826030; }
+  #fpsgame { --accent: #117a5d; }
+  .lede { font-size: 18px; max-width: 900px; }
+  .note { color: #244548; background: #eaf5f3; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; padding: 11px 15px; margin: 1em 0; }
+  .note p:first-child { margin-top: 0; }
+  .note p:last-child { margin-bottom: 0; }
+  .glossary { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); margin: 18px 0 0; }
+  .glossary > div { border: 1px solid var(--line); border-radius: 9px; padding: 12px 14px; background: #f8fafb; }
+  .glossary dt { font-weight: 700; }
+  .glossary dd { margin: 3px 0 0; color: var(--muted); font-size: 14px; }
+  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding: 12px; background: #f3f7f8; border-radius: 9px; margin: 12px 0 16px; font-size: 14px; }
+  .flow span { border: 1px solid #cfdee2; background: #fff; border-radius: 6px; padding: 4px 8px; max-width: 100%; overflow-wrap: anywhere; }
+  .flow span.arrow, .flow span[aria-hidden="true"] { color: #376f78; background: transparent; border: 0; padding: 0 1px; }
+  .flow code { background: none; padding: 0; }
+  .table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 9px; margin: .65em 0 1.15em; }
+  table { width: 100%; min-width: 690px; border-collapse: collapse; font-size: 14px; line-height: 1.65; }
+  th, td { text-align: left; vertical-align: top; padding: 11px 13px; overflow-wrap: anywhere; border-bottom: 1px solid var(--line); }
+  th { background: #eaf1f3; color: #233b4b; }
+  td:first-child, tbody th { width: 19%; }
+  tbody tr:nth-child(even) { background: #f8fafb; }
+  tr:last-child td, tbody tr:last-child th { border-bottom: 0; }
+  table p { margin: 0 0 .35em; }
+  table p:last-child { margin-bottom: 0; }
+  .source, .sources, .footnote { color: var(--muted); font-size: 14px; }
+  details { border: 1px solid var(--line); border-radius: 9px; margin: 10px 0; padding: 9px 12px; }
+  summary { font-weight: 670; cursor: pointer; }
+  details p:last-child { margin-bottom: 0; }
+  footer { padding: 3px 0 18px; font-size: 14px; color: var(--muted); }
+  @media (max-width: 680px) {
+    html { scroll-padding-top: 10px; }
+    .wrap { width: calc(100% - 28px); }
+    .hero-inner { grid-template-columns: 1fr; padding: 31px 0 29px; gap: 0; }
+    .hero h1 { font-size: clamp(24px, 7.1vw, 31px); text-wrap: balance; }
+    .hero svg { display: none; }
+    .nav-shell { position: static; }
+    nav { gap: 3px 12px; }
+    main { padding-top: 16px; }
+  }
+  @media print {
+    body, .hero { background: white; color: black; }
+    .wrap { width: auto; }
+    .hero-inner { display: block; padding: 0; }
+    .hero h1 { font-size: 29px; }
+    .hero p, .hero .meta { color: #333; }
+    .hero svg, .nav-shell { display: none; }
+    main { padding-top: 1em; }
+    main > section { padding: 1em; }
+    h2, h3, summary { break-after: avoid; }
+    tr { break-inside: avoid; }
+    .table-scroll { overflow: visible; }
+    table { min-width: 0; }
+  }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap hero-inner">
+    <div>
+      <h1>Unity 游戏框架音频模块对比</h1>
+      <p>同一段音效交给三个框架，谁去找素材，谁挑播放器，谁决定播完以后怎么处理？沿着一次播放请求，看清各类之间是怎么配合的。</p>
+      <p class="meta">2026 年 12 月 3 日 · 公开源码走读 · 各方案附源码版本</p>
+    </div>
+    <svg viewBox="0 0 280 120" fill="none" aria-hidden="true">
+      <path d="M10 60H270" stroke="currentColor" stroke-width="1" opacity=".32"/>
+      <path d="M16 60h25l7-15 10 31 13-49 12 69 15-80 13 94 14-96 13 82 15-70 15 62 13-43 12 24 10-9h43" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="16" cy="60" r="4.5" fill="currentColor"/>
+      <circle cx="246" cy="60" r="4.5" fill="currentColor"/>
+    </svg>
+  </div>
+</header>
+<div class="nav-shell">
+  <nav class="wrap" aria-label="报告目录">
+    <a href="#overview">对照表</a>
+    <a href="#game-framework">Game Framework</a>
+    <a href="#qframework">QFramework</a>
+    <a href="#htframework">HTFramework</a>
+    <a href="#fpsgame">结合 FPSGame</a>
+  </nav>
+</div>
+<main class="wrap">
+
+<section id="overview">
+  <h2>三个框架怎么分配播放器</h2>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="三个框架对照表">
+    <table>
+      <thead><tr><th scope="col">框架</th><th scope="col">播放入口与资源</th><th scope="col">怎么复用与限制并发</th><th scope="col">位置与混音</th></tr></thead>
+      <tbody>
+        <tr>
+          <th scope="row"><a href="#game-framework">Game Framework</a></th>
+          <td><code>SoundComponent.PlaySound</code> 接收资源名和声音组。管理器借资源系统异步加载片段。</td>
+          <td>每组预备固定数量的代理。满组后按声音优先级决定跳过新请求或替换正在播放的声音。</td>
+          <td>可给出世界坐标或绑定实体。Unity 封装层可给代理接入 <code>AudioMixerGroup</code>。</td>
+        </tr>
+        <tr>
+          <th scope="row"><a href="#qframework">QFramework AudioKit</a></th>
+          <td><code>AudioKit</code> 提供音乐、人声和音效入口。可直接提供 <code>AudioClip</code>，也可经资源接口按名称准备片段。</td>
+          <td>音乐和人声各有常驻播放器。音效按需借播放器，提供同名音效过滤。池的空闲缓存大小和并发数是两回事。</td>
+          <td>默认公开播放入口围绕分类音量、开关和叠播设计。世界坐标和 3D 并发预算需在项目层补上。</td>
+        </tr>
+        <tr>
+          <th scope="row"><a href="#htframework">HTFramework</a></th>
+          <td><code>AudioManager</code> 接收已取得的 <code>AudioClip</code>，再交给可替换的 <code>IAudioHelper</code>。</td>
+          <td>常用类别走常驻源。多通道源按需增长。世界音效按目标物体复用，默认每个目标用一个源。</td>
+          <td>世界声音跟随目标物体。默认实现直接改 <code>AudioSource</code> 的音量、静音等属性。</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <details>
+    <summary>同一帧，左右两边各响起一声相同的脚步</summary>
+    <p><strong>Game Framework</strong> 可以把两次请求交给同一声音组。组内有两个空闲代理时，各自持有一个世界坐标，使用 3D 参数独立播放。只剩一个可用代理时，另一条请求要走组内的优先级规则。</p>
+    <p><strong>QFramework</strong> 可以借出两台播放器叠音，常规播放入口下，两台都挂在管理器处。如果为同名脚步开启相应的帧去重策略，第二个请求还可能被过滤。要听出左右位置，需要额外传递事件坐标。</p>
+    <p><strong>HTFramework</strong> 可以让左右两个目标物体各自带一个世界声源。若两次请求都给同一个目标，后一次会在同一声源上换播。要让尾音始终留在原地，可以让声源归属于发声点。</p>
+  </details>
+  <dl class="glossary">
+    <div><dt><code>AudioClip</code></dt><dd>像一首录好的曲子，负责提供声音素材。</dd></div>
+    <div><dt><code>AudioSource</code></dt><dd>像能摆到指定位置的播放器，有自己的音量、空间设置和路由。</dd></div>
+    <div><dt>声部与池</dt><dd>声部是一次独立播放所占的名额。池保管可以反复借用的对象。一个源用 <code>PlayOneShot</code> 也能叠播多个声音。</dd></div>
+    <div><dt><code>AudioMixerGroup</code></dt><dd>像调音台上的一条分组推子，可以一起调整一类声音的输出。</dd></div>
+  </dl>
+  <p class="source">下文对照各框架的特定源码快照，列出影响播放和复用的核心类、字段与方法。 <a href="https://docs.unity.com/en-us/engine/6000.5/manual/audio">Unity 音频手册</a> · <a href="https://docs.unity.com/en-us/engine/6000.0/script-reference/unityengine/audiosource/playoneshot">PlayOneShot</a></p>
+</section>
+
+<section id="game-framework" class="framework">
+<h2>Game Framework + UnityGameFramework</h2>
+<p>Game Framework 的 <code>SoundManager</code> 处理资源请求、分组和代理分配，UnityGameFramework 的 <code>SoundComponent</code> 接入 Unity 场景、Mixer 和事件系统。每个声音组在注册时建好若干播放代理，容量由 <code>AgentHelperCount</code> 决定。像场馆为每个分区配好几支麦克风，当前一支空闲就交给下一位，全部占用时再按优先级决定是否换人。 <a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/SoundManager.cs#L258-L307">核心分组与代理注册</a> · <a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/SoundComponent.cs#L258-L303">Unity 分组初始化</a></p>
+
+<h3>从播放请求到扬声器</h3>
+<div class="flow" aria-label="Game Framework 声音播放调用链">
+<span>SoundComponent.PlaySound</span><span aria-hidden="true">→</span><span>SoundManager 分配编号</span><span aria-hidden="true">→</span><span>IResourceManager.LoadAsset</span><span aria-hidden="true">→</span><span>SoundGroup 选择代理</span><span aria-hidden="true">→</span><span>SoundAgent 应用参数</span><span aria-hidden="true">→</span><span>DefaultSoundAgentHelper → AudioSource.Play</span>
+</div>
+<ul>
+<li><strong>提交与加载。</strong> 调用方传入资源名、组名以及可选的 <code>PlaySoundParams</code>、世界坐标或绑定实体。<code>SoundManager</code> 生成 <code>serialId</code>，检查分组存在且已注册代理，然后以 <code>IResourceManager.LoadAsset</code> 发起请求。这个编号可用于停止或查询加载，成功分配代理要等到加载回调。方法参数 <code>priority</code> 管资源加载顺序，<code>PlaySoundParams.Priority</code> 管组内播放抢占。 <a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/SoundComponent.cs#L441-L488">播放重载</a> · <a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/SoundManager.cs#L437-L490">加载入口</a></li>
+<li><strong>组内分配。</strong> <code>SoundGroup.PlaySound</code> 线性扫描组内代理，看到第一支空闲代理就停止搜索。全忙时，按数值比较优先级，候选可来自比新声音优先级低的代理。在允许同级替换时，扫描还会依据 <code>SetSoundAssetTime</code> 考虑更早装载的同级代理。代码按这两个分支就地更新候选，尤其是在打开同级替换时，结果受遍历顺序影响。没有候选就报 <code>IgnoredDueToLowPriority</code>，距离未参与筛选。选中后用 <code>SetSoundAsset</code> 清理旧状态、换片段，再写入本次参数并播放。 <a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/SoundManager.SoundGroup.cs#L152-L204">分配与替换实现</a> · <a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/SoundManager.SoundAgent.cs#L375-L402">重置与换片段</a></li>
+<li><strong>Unity 播放和位置。</strong> 默认代理将资源转换为 <code>AudioClip</code> 并通过 <code>AudioSource.Play()</code> 播放，每个代理服务一条播放请求。成功回调随后写入固定世界坐标，或交给 <code>SetBindingEntity</code> 绑定实体。绑定播放的代理逐帧复制实体坐标，实体失效时触发重置。空间混合由 <code>SpatialBlend</code> 决定，默认值为 <code>0</code>，传坐标时仍需设置它才能得到 3D 效果。框架优先级映射到 Unity 的方式为 <code>AudioSource.priority = 128 - value</code>。 <a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/Constant.cs#L16-L28">默认参数</a> · <a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/SoundComponent.cs#L613-L630">成功与定位回调</a> · <a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/DefaultSoundAgentHelper.cs#L236-L246">播放调用</a> · <a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/DefaultSoundAgentHelper.cs#L321-L405">片段、位置和跟随</a> · <a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/DefaultSoundAgentHelper.cs#L99-L108">优先级映射</a></li>
+<li><strong>混音。</strong> 如果配置了 <code>AudioMixer</code>，组查找 <code>Master/组名</code>，找不到时回退到 <code>Master</code>。每个代理可匹配 <code>Master/组名/索引</code>，未匹配时继承组的路由。默认代理把结果写入 <code>AudioSource.outputAudioMixerGroup</code>。框架的组音量与本次播放音量相乘，任一方静音就静音，结果写入声源参数。 <a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/SoundComponent.cs#L277-L288">组路由</a> · <a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/SoundComponent.cs#L581-L610">代理路由</a> · <a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/DefaultSoundAgentHelper.cs#L205-L214">Mixer 输出赋值</a> · <a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/SoundManager.SoundAgent.cs#L405-L412">音量和静音计算</a></li>
+</ul>
+
+<h3>核心类与入口</h3>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Game Framework 核心类">
+<table>
+<thead><tr><th scope="col">类</th><th scope="col">职责</th><th scope="col">关键字段或属性</th><th scope="col">关键方法</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/SoundComponent.cs">SoundComponent</a></td><td>Unity 层入口，创建组和辅助器，转发播放事件及定位请求</td><td><code>m_SoundManager</code>、<code>m_InstanceRoot</code>、<code>m_AudioMixer</code>、<code>m_SoundGroups</code></td><td><code>Start</code>、<code>AddSoundGroup</code>、<code>PlaySound</code>、<code>OnPlaySoundSuccess</code></td></tr>
+<tr><td><a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/SoundManager.cs">SoundManager</a></td><td>查找声音组、编号、发起资源加载并处理回调</td><td><code>m_SoundGroups</code>、<code>m_SoundsBeingLoaded</code>、<code>m_SoundsToReleaseOnLoad</code>、<code>m_ResourceManager</code></td><td><code>PlaySound</code>、<code>StopSound</code>、<code>LoadAssetSuccessCallback</code>、<code>LoadAssetFailureCallback</code></td></tr>
+<tr><td><a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/SoundManager.SoundGroup.cs">SoundManager.SoundGroup</a></td><td>持有一组代理，在组内选取或替换声部</td><td><code>m_SoundAgents</code>、<code>AvoidBeingReplacedBySamePriority</code>、<code>SoundAgentCount</code>、<code>Mute</code>、<code>Volume</code></td><td><code>AddSoundAgentHelper</code>、<code>PlaySound</code>、<code>StopSound</code>、<code>PauseSound</code></td></tr>
+<tr><td><a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/SoundManager.SoundAgent.cs">SoundManager.SoundAgent</a></td><td>保持播放编号、资源和抢占元数据，协调代理重置</td><td><code>SerialId</code>、<code>m_SoundAsset</code>、<code>SetSoundAssetTime</code>、<code>Priority</code>、<code>Helper</code></td><td><code>SetSoundAsset</code>、<code>Play</code>、<code>Reset</code>、<code>RefreshMute</code>、<code>RefreshVolume</code></td></tr>
+<tr><td><a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/DefaultSoundAgentHelper.cs">DefaultSoundAgentHelper</a></td><td>驱动 Unity <code>AudioSource</code>、淡入淡出、实体跟随和回收通知</td><td><code>m_AudioSource</code>、<code>m_BindingEntityLogic</code>、<code>m_ApplicationPauseFlag</code>、<code>AudioMixerGroup</code></td><td><code>Play</code>、<code>Stop</code>、<code>SetBindingEntity</code>、<code>SetWorldPosition</code>、<code>Update</code>、<code>Reset</code></td></tr>
+<tr><td><a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/SoundGroupHelperBase.cs">SoundGroupHelperBase</a> / <a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/DefaultSoundGroupHelper.cs">DefaultSoundGroupHelper</a></td><td>为组对象持有 Mixer 路由，供该组的代理继承</td><td><code>m_AudioMixerGroup</code>、<code>AudioMixerGroup</code> 属于基类</td><td><code>AudioMixerGroup</code> 读写，默认子类沿用基类</td></tr>
+<tr><td><a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/DefaultSoundHelper.cs">DefaultSoundHelper</a></td><td>把声音资源释放交回 Unity 的资源组件</td><td><code>m_ResourceComponent</code></td><td><code>Start</code>、<code>ReleaseSoundAsset</code></td></tr>
+<tr><td><a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/PlaySoundParams.cs">PlaySoundParams</a></td><td>单次播放参数，可从引用池取得</td><td><code>Loop</code>、<code>Priority</code>、<code>VolumeInSoundGroup</code>、<code>FadeInSeconds</code>、<code>SpatialBlend</code>、<code>Referenced</code></td><td><code>Create</code>、<code>Clear</code></td></tr>
+<tr><td><a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/SoundManager.PlaySoundInfo.cs">核心 PlaySoundInfo</a> / <a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/PlaySoundInfo.cs">Unity 层 PlaySoundInfo</a></td><td>跨加载回调携带请求信息。核心包装播放参数，Unity 层包装定位信息</td><td>核心持有 <code>SerialId</code>、<code>SoundGroup</code>、<code>PlaySoundParams</code>、<code>UserData</code>，Unity 层持有 <code>BindingEntity</code>、<code>WorldPosition</code>、<code>UserData</code></td><td>两层均提供 <code>Create</code>、<code>Clear</code></td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>声源复用、对象池与资源释放</h3>
+<ul>
+<li><strong>声音代理。</strong> 每组保留一张预先注册的代理列表，代理和 Unity 声源一一对应。默认辅助器在 <code>Awake</code> 中获取或添加 <code>AudioSource</code>。播放结束后清状态，下一次分配继续使用这套组件。组内没有空位时根据相对优先级替换或拒绝，也可以通过配置一支代理的组来实现单路播放。 <a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/SoundManager.SoundGroup.cs#L139-L204">代理列表与分配</a> · <a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/DefaultSoundAgentHelper.cs#L363-L384">源创建与完成检测</a></li>
+<li><strong>短命的 C# 对象。</strong> 两层 <code>PlaySoundInfo</code>、部分事件参数以及通过 <code>PlaySoundParams.Create()</code> 获取的参数走 <code>ReferencePool</code>。它们用于保留一次调用的信息，和组里的 <code>AudioSource</code> 实例有各自的生命周期。 <a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/SoundManager.PlaySoundInfo.cs#L59-L75">核心请求对象</a> · <a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/PlaySoundInfo.cs#L50-L64">Unity 请求对象</a> · <a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/PlaySoundParams.cs#L212-L249">播放参数池</a> · <a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/SoundManager.cs#L637-L671">回调后的归还</a></li>
+<li><strong>片段资源。</strong> 默认辅助器发现播放结束时通过 <code>ResetSoundAgent</code> 触发 <code>SoundAgent.Reset()</code>。抢占前的换片段也调用 <code>Reset()</code>。代理归还资源、还原播放参数，Unity 辅助器接着清除 <code>clip</code>、位置和绑定。加载中停止则记录编号，成功回调收到资源后直接释放，满组拒播也释放刚取得的资源。发布版默认资源模块把 <code>UnloadAsset</code> 转成资源池的 <code>Unspawn</code>，因此这一步归还一次使用权，实际释放还有资源层自己的回收时机。 <a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/SoundManager.SoundAgent.cs#L375-L417">代理清理</a> · <a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/DefaultSoundAgentHelper.cs#L308-L313">Unity 清理</a> · <a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/SoundManager.cs#L509-L525">停止加载中的请求</a> · <a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/SoundManager.cs#L614-L672">回调释放分支</a> · <a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/DefaultSoundHelper.cs#L17-L28">卸载桥接</a> · <a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Resource/ResourceManager.ResourceLoader.cs#L349-L365">资源池归还</a></li>
+</ul>
+<p>这套结构覆盖了按组限额、优先级抢占、Mixer 路由、循环、淡入淡出和位置绑定。游戏如果需要按听距选取声部、给每次播放管理 Steam Audio 参数，或让固定 2D 源用 <code>PlayOneShot</code> 叠音，可以保留分组思想并按需要扩展辅助器与分配规则。暂停功能也值得单独验证。该快照的辅助器把 <code>AudioSource.isPlaying</code> 用作空闲与结束判据，而显式 <code>Pause</code> 会使 Unity 将它置为 <code>false</code>，推断暂停声部可能被选中或在下一次 <code>Update</code> 清空。 <a href="https://github.com/EllanJiang/GameFramework/blob/d0c010b05167c58e92350449d04864a91ca13fd2/GameFramework/Sound/SoundManager.SoundGroup.cs#L152-L204">组内判据</a> · <a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/DefaultSoundAgentHelper.cs#L271-L301">暂停与恢复</a> · <a href="https://github.com/EllanJiang/UnityGameFramework/blob/e7eb3ef11393df0ac504204c480cdb839752b05f/Scripts/Runtime/Sound/DefaultSoundAgentHelper.cs#L363-L384">完成判据</a> · <a href="https://docs.unity.com/en-us/engine/6000.5/script-reference/unityengine/audiosource/isplaying">Unity 的暂停语义</a></p>
+<p>源码基线为 2021 年的两个上游快照，核心 <code>d0c010b</code> 与 Unity 适配层 <code>e7eb3ef</code>。以上为源码行为分析。 <a href="https://github.com/EllanJiang/GameFramework/commit/d0c010b05167c58e92350449d04864a91ca13fd2">GameFramework 快照</a> · <a href="https://github.com/EllanJiang/UnityGameFramework/commit/e7eb3ef11393df0ac504204c480cdb839752b05f">UnityGameFramework 快照</a></p>
+</section>
+
+<section id="qframework" class="framework">
+  <h2>QFramework AudioKit</h2>
+  <p>把它想成演出后台。背景音乐和旁白各有一台专用播放器，提示音则去器材柜借播放器。人群连续按按钮时，后台还可以按规则把重复的提示压掉。</p>
+  <p>这一节以公开发行的 <code>v1.0.246-Unity2018Compatible</code> 为准。发行包里的 AudioKit 脚本与标签指向的 <code>64cb539</code> 源码对应。 <a href="https://github.com/liangxiegame/QFramework/releases/tag/v1.0.246-Unity2018Compatible">发行页</a></p>
+  <h3>模块功能</h3>
+  <ul>
+    <li><strong>音乐和旁白各播一路。</strong> 两路各持有一个 <code>MusicPlayer</code>。换片复用同一个播放器，各自有暂停、继续和停止入口。背景音乐调用默认循环，旁白调用默认播一次。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/AudioKit.cs#L22-L108">AudioKit 播放入口</a></li>
+    <li><strong>音效可以叠播。</strong> <code>PlaySound</code> 返回 <code>AudioPlayer</code>，接受音量倍率、音高、循环、完成回调和可选的重复播放策略。三路开关与音量通过可绑定属性读写，使用 <code>PlayerPrefs</code> 保存。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/AudioKit.cs#L112-L184">音效入口和策略</a> · <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/AudioKitSettings.cs#L15-L60">设置模型</a></li>
+    <li><strong>资源有两种常用来源。</strong> 按名称播放默认走 <code>Resources.LoadAsync&lt;AudioClip&gt;</code>，手里已有 <code>AudioClip</code> 可以直接传入。更换 <code>AudioKit.Config.AudioLoaderPool</code> 可以接入自己的加载器。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Architecture/Model/AudioLoaderPoolModel/DefaultAudioLoader.cs">默认加载器</a> · <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Architecture/Model/AudioLoaderPoolModel/AudioLoaderPoolModel.cs">加载器池配置</a></li>
+  </ul>
+  <h3>一次音效如何从请求走到回收</h3>
+  <div class="flow" aria-label="AudioKit 音效播放链">
+    <span>AudioKit.PlaySound</span><span aria-hidden="true">→</span><span>播放命令借出 AudioPlayer</span><span aria-hidden="true">→</span><span>准备音频片段</span><span aria-hidden="true">→</span><span>按策略决定是否播放</span><span aria-hidden="true">→</span><span>AudioSource.Play</span><span aria-hidden="true">→</span><span>播完清理并归还</span>
+  </div>
+  <ol>
+    <li><strong>借设备、拿节目。</strong> <code>PlaySoundCommand.Execute()</code> 借出播放器并配置单次播放参数。名称重载使用 <code>PrepareClipByLoaderAsync</code>，片段重载使用 <code>PrepareClipBySetUp</code>。两条路汇合到 <code>OnClipPrepareFinished()</code>。声源由代理在需要时创建，复用时沿用播放器持有的声源。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Architecture/Command/Sound/PlaySoundCommand.cs">名称入口</a> · <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Architecture/Command/Sound/PlaySoundWithClipCommand.cs">片段入口</a></li>
+    <li><strong>核对是否重复。</strong> <code>EveryOne</code> 放行每个合法请求。<code>IgnoreSameSoundInSoundFrames</code> 按每个内部音频键记录上一次放行的帧，非循环声音自然播完会移除该记录。<code>IgnoreSameSoundInGlobalFrames</code> 对所有音频共用一个帧窗口，每种键在窗口内只放一次。两种窗口默认设为 10 帧，判断发生在片段准备完成之后。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Architecture/System/PlaySoundChannelSystem/PlaySoundChannelSystem.cs">策略分派</a> · <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Architecture/System/PlaySoundChannelSystem/IgnoreSameSoundInSoundFramesChannel.cs">逐音效窗口</a> · <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Architecture/System/PlaySoundChannelSystem/IgnoreSameSoundInGlobalFramesChannel.cs">全局窗口</a></li>
+    <li><strong>登记和归还。</strong> 放行后，<code>AudioPlayer</code> 登记到当前播放清单，代理调用 Unity 的 <code>AudioSource.Play()</code>。<code>ActionKit.Condition</code> 等待声源在未暂停时结束。非循环声音自然结束后，播放器调用结束回调，再停止、移出清单、清理片段与加载器并尝试回池。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Player/AudioSourceController.cs#L69-L108">播放与结束检测</a> · <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Player/AbstractAudioPlayer.cs#L104-L124">停止与清理</a> · <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Player/AudioPlayer.cs#L36-L89">回池链</a></li>
+  </ol>
+
+  <h3>关键类、字段与方法</h3>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="QFramework AudioKit 核心类">
+    <table>
+      <thead><tr><th scope="col">类</th><th scope="col">职责与关系</th><th scope="col">关键字段或属性</th><th scope="col">关键方法</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><code>AudioKit</code></th><td>业务入口，把音乐、人声和音效请求交给对应命令。</td><td><code>Settings</code>、<code>Config</code> 暴露模型。<code>MusicPlayer</code>、<code>VoicePlayer</code> 转发到管理器。<code>PlaySoundMode</code> 设置默认去重策略。</td><td><code>PlayMusic()</code>、<code>PlayVoice()</code>、<code>PlaySound()</code>、<code>StopAllSound()</code>。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/AudioKit.cs">源码</a></td></tr>
+        <tr><th scope="row"><code>AudioManager</code></th><td>Unity 单例容器，初始化两台常驻播放器及音效池，并响应三路开关。</td><td><code>MusicPlayer</code>、<code>VoicePlayer</code>、<code>CurrentMusicName</code>、<code>CurrentVoiceName</code>、<code>mAudioListener</code>。</td><td><code>OnSingletonInit()</code> 建立播放器和设置监听。<code>CheckAudioListener()</code> 查找场景已有监听器，找不到时才给管理器自身添加。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/AudioManager.cs">源码</a></td></tr>
+        <tr><th scope="row"><code>AbstractAudioPlayer</code></th><td>音乐和音效共同的播放流程。它组合了片段准备器、声源代理和回调容器。</td><td><code>Volume</code>、<code>AudioName</code>、<code>IsLoop</code>、<code>LifeCycle</code>、<code>AudioSourceProxy</code>、<code>PrepareModeController</code>、<code>mPlayedAudio</code>。</td><td><code>OnInit()</code> 绑定音量，<code>OnClipPrepareFinished()</code> 校验片段并发起播放，<code>Stop()</code> 和 <code>ClearDataAndStop()</code> 完成清理。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Player/AbstractAudioPlayer.cs">源码</a></td></tr>
+        <tr><th scope="row"><code>MusicPlayer</code></th><td>继承共同流程。管理器分别用它承载音乐和旁白，切换资源仍用原来的实例。</td><td>继承的 <code>Volume</code>、<code>IsLoop</code>。构造时分别绑定音乐音量或人声音量。</td><td>构造器 <code>MusicPlayer(volume, isLoop)</code>、<code>Deinit()</code>。它继承 <code>Stop()</code>，<code>Pause()</code> 和 <code>Resume()</code> 由扩展类提供。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Player/MusicPlayer.cs">源码</a> · <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Architecture/Utility/AudioPlayerExtensions.cs">扩展方法</a></td></tr>
+        <tr><th scope="row"><code>AudioPlayer</code></th><td>池化的音效播放器，负责调用去重策略，维护活跃清单中的记录。</td><td><code>PlaySoundMode</code>、<code>IsRecycled</code>、<code>mNameForPool</code>。</td><td><code>Allocate()</code> 取播放器，<code>CanPlayAudio()</code> 检查策略与开关，<code>OnPlayStarted()</code> 登记，<code>OnBeforeStop()</code> 移除记录，<code>Recycle2Cache()</code> 尝试回池。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Player/AudioPlayer.cs">源码</a></td></tr>
+        <tr><th scope="row"><code>AudioSourceProxy</code></th><td>直接操作 Unity 的 <code>AudioSource</code>。设置类别音量与单次倍率后，实际音量等于两者相乘。</td><td><code>AudioSource</code>、<code>AudioClip</code>、<code>Volume</code>、<code>VolumeScale</code>、<code>Pitch</code>、<code>Paused</code>、<code>Loop</code>、<code>mAction</code>。</td><td><code>CreateOrUpdateAudioSource()</code>、<code>Play()</code>、<code>RegisterOnSoundPlayFinish()</code>、<code>StopAndClearClip()</code>。类定义在 <code>AudioSourceController.cs</code>。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Player/AudioSourceController.cs">源码</a></td></tr>
+        <tr><th scope="row"><code>PlaySoundChannelSystem</code></th><td>从三个策略类中选择一个，决定本次请求是否放行。</td><td><code>DefaultPlaySoundMode</code>。<code>EveryOneChannel</code>、<code>IgnoreInSoundFramesChannel</code>、<code>IgnoreInGlobalFramesChannel</code>。</td><td><code>GetChannel()</code> 选策略。<code>CanPlaySound()</code> 和 <code>SoundFinish()</code> 将内部音频键传给策略。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Architecture/System/PlaySoundChannelSystem/PlaySoundChannelSystem.cs">源码</a></td></tr>
+        <tr><th scope="row"><code>ClipPrepareModeController</code> 与片段准备器</th><td>持有三种片段准备策略。<code>PrepareClipByLoaderAsync</code>、<code>PrepareClipByLoaderSync</code> 使用加载器，<code>PrepareClipBySetUp</code> 接收现成片段。常规名称播放走异步入口。</td><td>控制器持有 <code>mPrepareMode</code>、<code>ByLoaderAsync</code>、<code>ByLoaderSync</code> 和 <code>BySetUp</code>。加载器策略持有 <code>mLoader</code>，直传策略临时持有 <code>mClip</code>。</td><td><code>ChangePrepareMode()</code> 清理旧模式。各策略实现 <code>PrepareClip()</code> 与 <code>UnPrepareClip()</code>，加载器策略通过 <code>AllocateLoader()</code> 与 <code>RecycleLoader()</code> 借还加载器。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Player/Features/ClipPrepareMode/ClipPrepareModeController.cs">控制器</a> · <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Player/Features/ClipPrepareMode/PrepareClipByLoaderAsync.cs">异步策略</a></td></tr>
+        <tr><th scope="row"><code>AudioKitSettingsModel</code></th><td>保存三路开关与音量，共用总开关。</td><td><code>IsMusicOn</code>、<code>IsVoiceOn</code>、<code>IsSoundOn</code>、<code>MusicVolume</code>、<code>VoiceVolume</code>、<code>SoundVolume</code>、<code>IsOn</code>。</td><td><code>OnInit()</code> 建立带默认值的设置属性。写入 <code>IsOn.Value</code> 会同步设置三路。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/AudioKitSettings.cs">源码</a></td></tr>
+        <tr><th scope="row"><code>SafeObjectPool&lt;AudioPlayer&gt;</code> 与 <code>PlayingSoundPoolModel</code></th><td>前者是器材柜，存可复用的空闲播放器。后者是借出登记表，索引正在响的播放器，供统一停止和调试查看。</td><td>播放器池的 <code>MaxCacheCount</code>。活跃清单的 <code>SoundPlayerInPlaying</code>，按音频键索引播放器列表。</td><td>池用 <code>Init()</code>、<code>Allocate()</code>、<code>Recycle()</code>。清单用 <code>AddSoundPlayer2Pool()</code>、<code>RemoveSoundPlayerFromPool()</code>、<code>ForEachAllSound()</code>。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/_CoreKit/PoolKit/Scripts/SafeObjectPool.cs">对象池</a> · <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Architecture/Model/PlayingSoundPoolModel.cs">播放清单</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>接到 FPS 项目时要留意什么</h3>
+  <ul>
+    <li><strong>10 是空闲缓存上限。</strong> 管理器调用 <code>Init(10, 1)</code>，预建一个播放器包装对象。声源在首次准备时创建，播放高峰仍可借出或创建更多播放器。若要限制同时有多少个远端脚步和枪声，需要业务层自己的活跃声部上限与优先级。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/AudioManager.cs#L21-L29">池初始化</a> · <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/_CoreKit/PoolKit/Scripts/SafeObjectPool.cs#L94-L151">缓存和归还</a></li>
+    <li><strong>空间声要单独接入。</strong> 常规命令把声源放到 <code>AudioManager</code> 下，<code>PlaySound()</code> 没有世界坐标、跟随目标、Mixer Group 或距离参数。适合借鉴它的音乐、旁白和 UI 音效入口。若复用帧去重，需留意同一片段从两个不同位置发声时，只按音频键判断可能吞掉其中一个。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Architecture/Command/Sound/PlaySoundCommand.cs">默认挂载位置</a> · <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/AudioKit.cs#L169-L174">播放参数</a></li>
+    <li><strong>发行快照有回收边界。</strong> 音效被开关或去重拒绝时，<code>OnClipPrepareFinished()</code> 只标记未播，未走 <code>Stop()</code> 回池。发行快照的 <code>Recycle2Cache()</code> 也只在池拒收时隐藏声源。后续 <code>9656306</code> 把隐藏移到成功入池分支，并对拒收声源执行销毁。 <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Player/AbstractAudioPlayer.cs#L84-L95">拒播分支</a> · <a href="https://github.com/liangxiegame/QFramework/blob/64cb5397c3a4497d99f1c82a5730e7444ba3d992/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Player/AudioPlayer.cs#L44-L50">发行版回收</a> · <a href="https://github.com/liangxiegame/QFramework/blob/965630644db2b9cb2c4523a0bfe6952fc01f770c/QFramework.Unity2018%2B/Assets/QFramework/Toolkits/AudioKit/Scripts/Player/AudioPlayer.cs#L46-L61">后续源码</a></li>
+  </ul>
+</section>
+
+<section id="htframework" class="framework">
+  <h2>HTFramework · 五种固定播放方式</h2>
+  <p>把它想成一间剧场。背景音乐和旁白各有一台专用播放器，按钮提示音共用一台能叠音的播放器。需要同时播放多条独立音效时，工作人员从架子上找一台空闲播放器，用完放回架子。需要让声音跟着演员走时，就给演员挂一台播放器。</p>
+  <p>源码取自 SaiTingHu/HTFramework 的提交 <code>339d8a1</code>。项目通过 <code>Main.m_Audio</code> 取得管理器，默认场景预制件把管理器的助手设为 <code>DefaultAudioHelper</code>。 <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/RunTime/Main/MainPartial.cs#L250-L253">主模块入口</a> · <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/HTFramework.prefab#L1652-L1676">预制件配置</a></p>
+
+  <h3>类之间怎么合作</h3>
+  <div class="flow"><span>业务持有 AudioClip</span><span aria-hidden="true">→</span><span>Main.m_Audio / AudioManager</span><span aria-hidden="true">→</span><span>IAudioHelper</span><span aria-hidden="true">→</span><span>DefaultAudioHelper</span><span aria-hidden="true">→</span><span>AudioToolkit 创建或挂载 AudioSource</span></div>
+  <p><code>AudioManager</code> 负责公开入口和默认配置，<code>IAudioHelper</code> 定义播放契约，<code>DefaultAudioHelper</code> 选择声源并维护它们的状态。<code>AudioToolkit</code> 在需要声源时创建子物体或给目标添加组件，发声仍由 Unity 的 <code>AudioSource</code> 完成。编辑器中的 <code>AudioManagerInspector</code> 调节配置，它通过管理器访问播放功能。 <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/RunTime/Audio/AudioManager.cs#L253-L310">初始化与转发</a> · <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/RunTime/Utility/Toolkit/AudioToolkit.cs#L21-L84">声源创建</a></p>
+
+  <div class="table-scroll" tabindex="0" role="region" aria-label="HTFramework 核心类">
+    <table>
+      <thead><tr><th scope="col">类或接口</th><th scope="col">职责</th><th scope="col">关键字段或属性</th><th scope="col">关键方法</th></tr></thead>
+      <tbody>
+        <tr>
+          <th scope="row"><code>Main</code> 与 <code>InternalModuleBase&lt;H&gt;</code></th>
+          <td>接入框架生命周期和助手配置。</td>
+          <td><code>Main.m_Audio</code> 暴露管理器，基类的 <code>HelperType</code> 保存助手类型名，<code>_helper</code> 保存创建出的助手。</td>
+          <td>基类 <code>OnInit()</code> 按类型名创建助手、注入 <code>Module</code> 并调用助手初始化。<code>OnUpdate()</code> 将每帧更新转给助手。 <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/RunTime/Main/Base/InternalModuleBase.cs#L12-L78">模块基类</a></td>
+        </tr>
+        <tr>
+          <th scope="row"><code>AudioManager</code></th>
+          <td>面向业务的播放入口。将默认设置写入助手，转发单通道结束事件。</td>
+          <td><code>MuteDefault</code>、<code>BackgroundVolumeDefault</code>、<code>WorldPriorityDefault</code> 等序列化默认值。运行时读取 <code>BackgroundMusicClip</code>、<code>SingleSoundClip</code>、<code>IsBackgroundPlaying</code>、<code>IsSinglePlaying</code>。</td>
+          <td><code>OnInit()</code> 设置声源根节点。<code>PlayBackgroundMusic()</code>、<code>PlaySingleSound()</code>、<code>PlayMultipleSound()</code>、<code>PlayWorldSound()</code>、<code>PlayOneShoot()</code> 按用途转发。 <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/RunTime/Audio/AudioManager.cs">管理器源码</a></td>
+        </tr>
+        <tr>
+          <th scope="row"><code>IAudioHelper</code></th>
+          <td>管理器与实现之间的接口，允许框架配置其他助手。</td>
+          <td><code>Mute</code>、五种类别的 <code>…Priority</code> / <code>…Volume</code> 属性和 <code>SingleSoundEndOfPlayEvent</code> 事件。</td>
+          <td><code>SetAudioSourceRoot()</code>、各类播放/控制组合、<code>ClearIdleMultipleAudioSource()</code> 和 <code>ClearIdleWorldAudioSource()</code>。 <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/RunTime/Audio/Helper/IAudioHelper.cs">助手契约</a></td>
+        </tr>
+        <tr>
+          <th scope="row"><code>DefaultAudioHelper</code></th>
+          <td>实现五种播放方式，管理声源查找、占用、清除与控制。</td>
+          <td><code>_audioSourceRoot</code>、三个常驻源 <code>_backgroundSource</code> / <code>_singleSource</code> / <code>_oneShootSource</code>、多声源列表 <code>_multipleSources</code>、按目标索引的 <code>_worldSources</code>、单通道状态 <code>_singlePlayDetector</code>。</td>
+          <td><code>SetAudioSourceRoot()</code> 创建常驻源。<code>ExtractIdleMultipleAudioSource()</code> 找空闲源或扩容。<code>PlayWorldSound()</code> 按物体复用。<code>OnUpdate()</code> 检查单通道的 <code>isPlaying</code> 并通知上层。 <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/RunTime/Audio/Helper/DefaultAudioHelper.cs">默认播放实现</a></td>
+        </tr>
+        <tr>
+          <th scope="row"><code>AudioToolkit</code></th>
+          <td>无状态的声源工厂。新建声源物体，或把声源装到目标上。</td>
+          <td>工具自身无播放状态。配置写进 <code>AudioSource.playOnAwake</code>、<code>priority</code>、<code>volume</code>、<code>pitch</code>、<code>spatialBlend</code> 和 <code>mute</code>。</td>
+          <td><code>CreateAudioSource()</code> 创建子物体并添加组件。<code>AttachAudioSource()</code> 直接给目标添加组件。 <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/RunTime/Utility/Toolkit/AudioToolkit.cs">工厂源码</a></td>
+        </tr>
+        <tr>
+          <th scope="row"><code>AudioManagerInspector</code></th>
+          <td>编辑器面板，设置各类别的默认优先级与音量，并提供运行时调试入口。</td>
+          <td><code>_backgroundAudioFoldout</code>、<code>_worldAudioFoldout</code> 等类别折叠状态。</td>
+          <td><code>OnInspectorDefaultGUI()</code> 写入序列化配置。<code>OnInspectorRuntimeGUI()</code> 通过管理器调整运行时属性，或控制已有背景音乐与单通道声音。 <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/Editor/Audio/AudioManagerInspector.cs">Inspector 源码</a></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>五种播放方式怎么实现</h3>
+  <ul>
+    <li><strong>背景音乐与单通道音效</strong>各用一个常驻 2D 源。播放时设置 <code>clip</code>、<code>loop</code>、<code>pitch</code> 和 <code>volume</code>，新片段替换当前片段。渐进式暂停和恢复用 DOTween 做两秒音量变化。单通道开始播放后设置 <code>_singlePlayDetector</code>，后续帧检测到 <code>isPlaying</code> 为假时按当前片段名称触发事件。 <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/RunTime/Audio/Helper/DefaultAudioHelper.cs#L317-L519">固定声源与控制</a></li>
+    <li><strong>多通道音效</strong>像一排可重复使用的播放器。新请求遍历 <code>_multipleSources</code> 找首个 <code>!isPlaying</code> 的源，满忙时新建 2D 源并加入列表。播放结束后，空闲声源留在列表供下次使用。<code>StopMultipleSound(clip)</code> 停下正在播同一片段的全部源。<code>ClearIdleMultipleAudioSource()</code> 才把闲置物体移出列表并销毁。 <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/RunTime/Audio/Helper/DefaultAudioHelper.cs#L528-L587">多通道控制</a> · <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/RunTime/Audio/Helper/DefaultAudioHelper.cs#L752-L765">查找与扩容</a></li>
+    <li><strong>世界音效</strong>像每个演员佩戴的播放器。第一次播放时在目标 <code>GameObject</code> 上添加 <code>AudioSource</code> 并登记到字典，重复调用用回同一组件。<code>is3D</code> 决定 <code>spatialBlend</code> 设为 1 或 0。同一物体换播会打断正在播放的声音，不同物体可分别发声。<code>ClearIdleWorldAudioSource()</code> 移除闲置组件及其字典记录。 <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/RunTime/Audio/Helper/DefaultAudioHelper.cs#L597-L733">目标绑定与清理</a></li>
+    <li><strong>OneShoot 音效</strong>共用 <code>_oneShootSource</code>。框架入口拼写为 <code>PlayOneShoot()</code>，内部调用 Unity 的 <code>PlayOneShot(clip, volumeScale)</code>，适合按钮、提示音等可以共用同一声源设置的短音。 <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/RunTime/Audio/Helper/DefaultAudioHelper.cs#L735-L746">OneShoot 播放</a></li>
+  </ul>
+
+  <h3>对象复用、资源与 FPS 适配</h3>
+  <p>通用对象池并未参与这条播放链。多通道 2D 的列表负责空闲复用，默认实现忙时扩容，源码未给列表设置硬上限。世界音的字典负责同物体复用，每个目标只有一个模块管理的世界声源。五类音量与优先级直接写给 <code>AudioSource</code>，全局静音同步给已管理的声源。入口接收已经准备好的 <code>AudioClip</code>，音频模块把资源加载和卸载留给调用方。 <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/RunTime/Audio/Helper/DefaultAudioHelper.cs#L34-L273">类别控制属性</a> · <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/RunTime/Audio/AudioManager.cs#L278-L441">播放接口</a></p>
+  <p>对眼前的 FPS 项目，可以照这个思路用常驻 2D 源播本地短音。世界音默认随目标移动，适合跟随载具的引擎声。远端连发尾音要留在各自的开火坐标，就需要把每次发声分配给独立的事件位置声源。若沿用该实现，还要为这条路径补上并发预算、<code>AudioMixerGroup</code> 路由和 Steam Audio 空间化配置。 <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/RunTime/Audio/Helper/DefaultAudioHelper.cs#L597-L626">世界声源实现</a> · <a href="https://github.com/SaiTingHu/HTFramework/blob/339d8a1417e1b4afd45bb86e620baa1aaa33eebd/RunTime/Utility/Toolkit/AudioToolkit.cs#L72-L85">默认声源配置</a></p>
+</section>
+
+<section id="fpsgame">
+  <h2>放回 FPSGame，同一场交火怎么播</h2>
+  <p class="lede">你开火时，自己的枪声应立刻响起。与此同时，左侧远端枪声的尾音还在，右侧又传来远端脚步。这三段声音对位置的要求不同。</p>
+  <div class="flow" aria-label="本机声音的播放流程">
+    <span>本机成功开火或移动取样</span><span aria-hidden="true">→</span><span><code>PlayerAudio</code></span><span aria-hidden="true">→</span><span><code>FpsAudioPlayback</code></span><span aria-hidden="true">→</span><span>枪声 / 脚步各自的 2D <code>AudioSource</code></span>
+  </div>
+  <div class="flow" aria-label="世界声音的播放流程">
+    <span>远端开火事件或脚步位置</span><span aria-hidden="true">→</span><span><code>RemoteGunAudio</code> / <code>PlayerAudio</code></span><span aria-hidden="true">→</span><span><code>FpsAudioPlayback</code> 检查听距和并发</span><span aria-hidden="true">→</span><span>该事件专用的 <code>WorldAudioEmitter</code></span>
+  </div>
+  <p>以下是本项目现有的音频设计。在图里，<code>WorldAudioEmitter</code> 就像摆在事发地点的小音箱。左边的尾音和右边的脚步各用一只，播完再放回去。 <a href="FPS音频系统实施计划.md">FPS 音频系统实施计划</a></p>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="FPSGame 音频类关系">
+    <table>
+      <thead><tr><th scope="col">计划中的类</th><th scope="col">由谁驱动</th><th scope="col">保存什么、交给谁</th><th scope="col">从框架能借鉴什么</th></tr></thead>
+      <tbody>
+        <tr><td><code>PlayerAudio</code>、<code>FootstepTracker</code></td><td>本机成功开火、预测位移、远端呈现位移</td><td><code>PlayerAudio</code> 持有角色的 <code>FootstepTracker</code>。后者记步距余量，计算脚步发生位置，再由 <code>PlayerAudio</code> 选择音效并提交播放。</td><td>像 HTFramework 的播放入口一样，把输入整理为音频片段和该类型需要的播放参数。</td></tr>
+        <tr><td><code>RemoteGunAudio</code></td><td>客户端收到已经去重的远端开火事件</td><td>排除本机事件，按武器槽位选片段，把事件里的 <code>fire.origin</code> 交给 <code>FpsAudioPlayback</code>。</td><td>使用 Game Framework 的固定世界坐标思路。一发声音的尾音留在发声当时的位置。</td></tr>
+        <tr><td><code>FpsAudioPlayback</code></td><td>本机和远端音频的统一播放请求</td><td>持有两个常驻 2D 源和四个 Mixer 分组。世界音效由它按听距和并发预算分配声部，并绑定这一类音效所用的 Mixer 分组与距离曲线。</td><td>常驻 2D 源直接叠播，按需复用独立的 3D 声源。用 Game Framework 的组容量和优先级思路控制高峰。</td></tr>
+        <tr><td><code>WorldAudioEmitter</code></td><td>由 <code>FpsAudioPlayback</code> 租出并配置</td><td>持有 <code>AudioSource</code>、<code>SteamAudioSource</code> 和本次 <code>PoolLease&lt;GameObject&gt;</code>。播放结束归还当前租约，清理片段和本次参数。</td><td>对应 Game Framework 播放代理与 Unity Helper 承担的播放和复位职责，本项目可封装在一个组件内。</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>对象池解决的是重复创建，声部预算控制的是并发</h3>
+  <p>现有 <code>ObjectPoolManager</code> 已提供 <code>Rent</code>、<code>Return</code> 和 <code>Prewarm</code>。<code>GameObjectPool</code> 的空闲列表用完时会尝试创建实例，所以 <code>Prewarm</code> 只是提前备好声源。要限制同时播放的世界音效数，还需要由 <code>FpsAudioPlayback</code> 检查预算并决定跳过或替换哪一声。 <a href="../Assets/Scripts/Core/ObjectPool/ObjectPoolManager.cs">项目对象池入口</a> · <a href="../Assets/Scripts/Core/ObjectPool/GameObjectPool.cs">实例创建与回收实现</a></p>
+  <p>可以把租约想成每次借音箱时新开的取件单。一个旧声音被提前替换后，如果它的结束回调迟到，旧单号就不能把正在放新声音的音箱收走。现有池用所属池和借用版本核对归还请求。 <a href="../Assets/Scripts/Core/ObjectPool/PoolLease.cs">PoolLease 定义</a> · <a href="../Assets/Scripts/Core/ObjectPool/GameObjectPool.cs">归还校验</a></p>
+  <p>3D 声源的数量决定有多少独立发声点可用。Steam Audio 负责把某个发声点渲染成带方向感的双耳声音。Unity 还会按自己的音频设置选择实际混音的声部。验证高峰表现时，可以在 Audio Profiler 看同时播放的声源、音频 CPU 和虚拟声部。 <a href="https://valvesoftware.github.io/steam-audio/doc/unity/source.html">Valve 的 Steam Audio Source 参数</a> · <a href="https://docs.unity.com/en-us/engine/6000.5/manual/unity-editor/editor-settings-reference/comp-manager-group/class-audio-manager">Unity 音频项目设置</a> · <a href="https://docs.unity.com/en-us/engine/6000.6/manual/audio/profiler">Unity Audio Profiler</a></p>
+</section>
+</main>
+<footer class="wrap">框架部分依据对应源码版本的默认实现。FPSGame 部分依据仓库里的音频设计与现有对象池代码。本次调研未对三个框架做同场景性能测试。</footer>
+</body>
+</html>

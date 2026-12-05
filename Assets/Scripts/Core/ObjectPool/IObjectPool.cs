@@ -1,16 +1,14 @@
-using UnityEngine;
-
 namespace ObjectPool
 {
     public interface IObjectPool<T>
     {
-        public int ActiveCount { get; }
-        public int InactiveCount { get; }
+        int ActiveCount { get; }
+        int InactiveCount { get; }
+        int TotalCount { get; }
 
-        public T Rent();
-        public void Return(T obj);
-        public void Prewarm(int count);
-        public void Clear();
+        T Rent(out PoolLease<T> lease);
+        bool Return(PoolLease<T> lease);
+        void Prewarm(int count);
+        void Clear();
     }
 }
-
