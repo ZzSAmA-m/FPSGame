@@ -7,7 +7,6 @@ public static class GameModule
     public static ZUI.UIModule UI { get; private set;} 
     public static AudioResourceManager AudioResourceManager{get;private set;}
 
-    
     [RuntimeInitializeOnLoadMethod]
 
     private static void Initialize()

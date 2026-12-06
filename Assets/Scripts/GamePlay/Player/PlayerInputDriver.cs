@@ -13,6 +13,7 @@ namespace GamePlay.Player
         [SerializeField] InputCollector _collector;
 
         PlayerInputFrame _pending;
+        Vector2 _pendingLook;
         bool _inputEnabled = true;
         bool _accepting;
         bool _fireHeld;
@@ -76,7 +77,7 @@ namespace GamePlay.Player
             _sampledViewToTick = ClientManager.Instance != null ? ClientManager.Instance.LastPresentedToTick : 0;
             _hasSampledViewTick = true;
             _pending.move = sample.move;
-            _pending.look += sample.look;
+            _pendingLook += sample.look;
             _pending.jump |= sample.jumpPressed;
             _pending.key1 |= sample.key1;
             _pending.key2 |= sample.key2;
@@ -96,7 +97,7 @@ namespace GamePlay.Player
             _firePending |= sample.lMouse;
         }
 
-        public PlayerInputFrame Consume(uint tick)
+        public PlayerInputFrame Consume(uint tick, float lookSensitivity = 1f)
         {
             if (!_inputEnabled)
                 return new PlayerInputFrame { tick = tick, viewServerTick = double.NaN };
@@ -106,12 +107,14 @@ namespace GamePlay.Player
             {
                 _accepting = true;
                 _pending = new PlayerInputFrame { move = _pending.move };
+                _pendingLook = default;
                 _fireHeld = false;
                 _firePending = false;
             }
 
             PlayerInputFrame frame = _pending;
             frame.tick = tick;
+            frame.look = _pendingLook * lookSensitivity;
             frame.viewServerTick = _hasSampledViewTick ? _sampledViewTick :
                 ClientManager.Instance != null ? ClientManager.Instance.LastPresentedServerTick : double.NaN;
             frame.viewFromTick = _hasSampledViewTick ? _sampledViewFromTick :
@@ -129,6 +132,7 @@ namespace GamePlay.Player
             _firePending = false;
             _hasPendingFireViewTick = false;
             _pending = new PlayerInputFrame { move = _pending.move };
+            _pendingLook = default;
             return frame;
         }
 
@@ -137,6 +141,7 @@ namespace GamePlay.Player
         {
             _collector?.ClearPendingActions();
             _pending = default;
+            _pendingLook = default;
             _accepting = false;
             _fireHeld = false;
             _firePending = false;

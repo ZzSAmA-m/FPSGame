@@ -13,9 +13,9 @@ namespace GamePlay.Player.Simulation
             in PlayerMotorConfig config,
             float dt)
         {
-            state.yaw += input.look.x * config.lookSensitivity;
+            state.yaw += input.look.x;
             state.pitch = Mathf.Clamp(
-                state.pitch - input.look.y * config.lookSensitivity,
+                state.pitch - input.look.y,
                 config.minPitch,
                 config.maxPitch);
 

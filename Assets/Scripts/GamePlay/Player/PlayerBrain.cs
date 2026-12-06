@@ -18,6 +18,7 @@ namespace GamePlay.Player
         public PlayerSimulation Simulation { get; private set; }
         public PlayerPrediction Prediction { get; private set; }
         public RemotePoseInterpolator Interpolator { get; private set; }
+        public PlayerMovementController Movement { get; private set; }
         public PlayerSightController Sight { get; private set; }
         public PlayerWeaponController Weapon { get; private set; }
         public PlayerAnimatorController Animator { get; private set; }
@@ -41,6 +42,7 @@ namespace GamePlay.Player
             Hitboxes = GetComponent<PlayerHitboxController>();
             CombatPose = GetComponent<PlayerCombatPoseController>();
             Simulation = GetComponent<PlayerSimulation>();
+            Movement = GetComponent<PlayerMovementController>();
             Sight = GetComponent<PlayerSightController>();
             Weapon = GetComponent<PlayerWeaponController>();
             Animator = GetComponent<PlayerAnimatorController>();

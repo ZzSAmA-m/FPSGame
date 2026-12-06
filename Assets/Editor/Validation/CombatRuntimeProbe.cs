@@ -188,6 +188,9 @@ namespace FPSGame.Editor.Validation
                 return new JObject {["ok"] = false, ["reason"] = "GunNotReady"};
             if (!ClientManager.Instance.Players.Players.TryGetValue(target, out var remote))
                 return new JObject {["ok"] = false, ["reason"] = "NoTarget"};
+            float sensitivity = shooter.Movement.LookSensitivity;
+            if (sensitivity <= 0f)
+                return new JObject {["ok"] = false, ["reason"] = "LookSensitivityDisabled"};
             var geometry = remote.GetComponent<PlayerHitboxController>().Capture();
             Vector3 point = region == "Head" ? geometry.Head.Center : (geometry.Body.PointA + geometry.Body.PointB) * 0.5f;
             Ray ray = shooter.GetViewRay();
@@ -199,8 +202,8 @@ namespace FPSGame.Editor.Validation
             var sample = new PlayerInput
             {
                 lMouse = true,
-                look = new Vector2(Mathf.DeltaAngle(currentYaw, desiredYaw) / shooter.Sight.Sensitivity,
-                    -(desiredPitch - currentPitch) / shooter.Sight.Sensitivity)
+                look = new Vector2(Mathf.DeltaAngle(currentYaw, desiredYaw) / sensitivity,
+                    -(desiredPitch - currentPitch) / sensitivity)
             };
             var driver = PlayerInputDriver.Instance;
             Accumulate.Invoke(driver, new object[] {sample});

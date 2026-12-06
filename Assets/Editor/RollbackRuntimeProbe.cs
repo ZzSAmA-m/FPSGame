@@ -22,6 +22,7 @@ namespace FPSGame.Editor
     {
         const BindingFlags PrivateInstance = BindingFlags.Instance | BindingFlags.NonPublic;
         static readonly FieldInfo PendingInput = typeof(PlayerInputDriver).GetField("_pending", PrivateInstance);
+        static readonly FieldInfo PendingLook = typeof(PlayerInputDriver).GetField("_pendingLook", PrivateInstance);
         static readonly FieldInfo AcceptingInput = typeof(PlayerInputDriver).GetField("_accepting", PrivateInstance);
         static readonly FieldInfo InputHandlers = typeof(NetBridge).GetField("PlayerInputReceived", PrivateInstance);
         static readonly FieldInfo ServerTick = typeof(ServerManager).GetField("_tick", PrivateInstance);
@@ -187,7 +188,7 @@ namespace FPSGame.Editor
         {
             RequirePlay();
             PlayerInputDriver driver = PlayerInputDriver.Instance;
-            if (driver == null || PendingInput == null || AcceptingInput == null)
+            if (driver == null || PendingInput == null || PendingLook == null || AcceptingInput == null)
                 throw new InvalidOperationException("本地输入组件或反射字段不存在。");
             if (_manualDriver != driver)
             {
@@ -198,9 +199,9 @@ namespace FPSGame.Editor
             PendingInput.SetValue(driver, new PlayerInputFrame
             {
                 move = new Vector2(x, y),
-                look = new Vector2(lookX, lookY),
                 jump = jump
             });
+            PendingLook.SetValue(driver, new Vector2(lookX, lookY));
             AcceptingInput.SetValue(driver, true);
             return Json(new { ok = true, operation = "SetInput", x, y, jump, lookX, lookY });
         }

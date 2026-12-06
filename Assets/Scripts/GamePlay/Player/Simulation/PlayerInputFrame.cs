@@ -3,7 +3,7 @@ using UnityEngine;
 namespace GamePlay.Player.Simulation
 {
     /// <summary>
-    /// 一拍模拟使用的原始输入。由模拟入口交给 <see cref="PlayerMovementController"/> 执行移动。
+    /// 本地预测、网络传输和服务端模拟共用的一拍输入。
     /// </summary>
     public struct PlayerInputFrame
     {
@@ -13,6 +13,7 @@ namespace GamePlay.Player.Simulation
         public uint viewFromTick;
         public uint viewToTick;
         public Vector2 move;
+        // 客户端按灵敏度换算后的角度增量（度）；X 增加 yaw，Y 减少 pitch。
         public Vector2 look;
         public bool jump;
         public bool fire; // 本拍开火意图；是否真正发射由两端各自的枪械状态机判断。

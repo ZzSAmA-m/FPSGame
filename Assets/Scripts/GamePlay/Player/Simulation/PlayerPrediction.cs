@@ -136,7 +136,7 @@ namespace GamePlay.Player.Simulation
                 return;
             }
 
-            PlayerInputFrame frame = PlayerInputDriver.Instance.Consume(++_tick);
+            PlayerInputFrame frame = PlayerInputDriver.Instance.Consume(++_tick, _brain.Movement.LookSensitivity);
             PlayerLiveStepResult result = _brain.StepPredicted(frame);
             _history.Record(frame, result.State);
             _client.SendInputs(Epoch, _history.CopyRecentInputs(SimTime.InputWindow));

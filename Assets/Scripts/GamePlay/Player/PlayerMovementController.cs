@@ -15,6 +15,8 @@ namespace GamePlay.Player
 
         CharacterController _body;
 
+        public float LookSensitivity => _playerMovementDataSO.LookSensitivity;
+
         // 不依赖组件 Awake 的执行顺序，隔离场景中的显式模拟也可直接调用。
         CharacterController Body
         {
@@ -26,8 +28,8 @@ namespace GamePlay.Player
             }
         }
 
-        /// <summary>每拍读取移动配置，并组合模拟入口注入的视角参数。</summary>
-        public PlayerMotorConfig BuildConfig(float lookSensitivity, float minPitch, float maxPitch)
+        /// <summary>每拍读取移动配置，并组合模拟入口注入的俯仰限制。</summary>
+        public PlayerMotorConfig BuildConfig(float minPitch, float maxPitch)
         {
             return new PlayerMotorConfig
             {
@@ -39,7 +41,6 @@ namespace GamePlay.Player
                 surfaceFriction = _playerMovementDataSO.SurfaceFriction,
                 gravity = GForce.globalGForce * _gravityScale,
                 groundedForce = _groundedForce,
-                lookSensitivity = lookSensitivity,
                 minPitch = minPitch,
                 maxPitch = maxPitch
             };

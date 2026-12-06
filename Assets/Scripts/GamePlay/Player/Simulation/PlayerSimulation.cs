@@ -53,7 +53,7 @@ namespace GamePlay.Player.Simulation
 
         public PlayerStepResult Step(in PlayerInputFrame input)
         {
-            PlayerMotorConfig config = _movement.BuildConfig(_sight.Sensitivity, _sight.MinPitch, _sight.MaxPitch);
+            PlayerMotorConfig config = _movement.BuildConfig(_sight.MinPitch, _sight.MaxPitch);
             PlayerStepResult result = _movement.Step(
                 ref _state,
                 input,

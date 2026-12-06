@@ -403,7 +403,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6aa308cbb01ce7e439fd4aedfdbef62c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::GamePlay.Player.PlayerSightController
-  _sensitivity: 0.12
   _minPitch: -89
   _maxPitch: 89
   _view: {fileID: 7007518467399085996}

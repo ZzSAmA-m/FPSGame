@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using UnityEngine;
 namespace Audio
 {
@@ -14,8 +15,7 @@ namespace Audio
         public void Play(AudioClip clip,bool spatialize)
         {
             Source.clip=clip;
-            Source.spatialize=spatialize;
-            Source.spatialBlend=spatialize?1:0;
+            FitSpatialize(spatialize);
             Source.PlayScheduled(AudioSettings.dspTime);
         }
 
@@ -23,6 +23,19 @@ namespace Audio
         {
             Source.Stop();
         }
+
+        public void PlayOneShot(AudioClip clip, bool spatialize)
+        {
+            FitSpatialize(spatialize);
+            Source.PlayOneShot(clip);
+        }
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        void FitSpatialize(bool spatialize)
+        {
+            Source.spatialize=spatialize;
+            Source.spatialBlend=spatialize?1:0;
+        }
+
     }
 
 }

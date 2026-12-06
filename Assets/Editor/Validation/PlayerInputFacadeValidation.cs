@@ -9,6 +9,8 @@ using GamePlay.HoldSystem;
 using GamePlay.Player;
 using GamePlay.Player.Simulation;
 using GamePlay.Player.Simulation.Reconciliation;
+using Mirror;
+using Network.Common.Messages;
 using Network.Server;
 using Unity.Pipeline.Commands;
 using UnityEditor;
@@ -36,6 +38,7 @@ namespace FPSGame.Editor.Validation
             try
             {
                 RunCase("两种实时身份各执行一次运动及武器步进，成功结果服从准备、射速和弹药", TestLiveSteps, report, ref passed);
+                RunCase("两端灵敏度不同时视角仍同步，修改灵敏度后旧输入重发与回放保持原角度", TestLookSensitivity, report, ref passed);
                 RunCase("同拍切刀先于开火，重新切枪必须完成准备", TestSwitchBeforeFire, report, ref passed);
                 RunCase("错误身份在运动、切栏、跳跃和枪械副作用前拒绝", TestRoleGuards, report, ref passed);
                 RunCase("运动重放模式拒绝实时门面，且没有副作用", TestReplayGuards, report, ref passed);
@@ -200,6 +203,64 @@ namespace FPSGame.Editor.Validation
                 scope.Step(new PlayerInputFrame { tick = 2, jump = true });
                 Require(jumps == 1, "空中再次请求跳跃不能产生第二次成功跳跃事件。");
             }
+        }
+
+        private static void TestLookSensitivity()
+        {
+            using var client = new PreviewScope(PawnRole.Predicted);
+            using var server = new PreviewScope(PawnRole.Authoritative);
+            var driver = client.Root.AddComponent<PlayerInputDriver>();
+            driver.Consume(0);
+            server.MovementData.LookSensitivity = 2f;
+            PlayerSimState baseline = server.Simulation.State;
+            var history = new PredictionHistory(8);
+            history.Seed(0, client.Simulation.State);
+            var sample = new PlayerInput { look = new Vector2(24f, -12f) };
+            client.MovementData.LookSensitivity = 0.25f;
+            Accumulate(driver, sample);
+            PlayerInputFrame first = driver.Consume(1, client.Brain.Movement.LookSensitivity);
+            history.Record(first, client.Step(first).State);
+            client.MovementData.LookSensitivity = 0.5f;
+            Accumulate(driver, sample);
+            PlayerInputFrame second = driver.Consume(2, client.Brain.Movement.LookSensitivity);
+            history.Record(second, client.Step(second).State);
+
+            using NetworkWriterPooled writer = NetworkWriterPool.Get();
+            NetworkMessages.Pack(new PlayerInputMessage
+            {
+                predictionEpoch = 1,
+                frames = history.CopyRecentInputs(2)
+            }, writer);
+            using NetworkReaderPooled reader = NetworkReaderPool.Get(writer.ToArraySegment());
+            Require(NetworkMessages.UnpackId(reader, out ushort id) && id == NetworkMessageId<PlayerInputMessage>.Id,
+                "预测记录必须通过实际输入消息编码。");
+            PlayerInputFrame[] received = reader.Read<PlayerInputMessage>().frames;
+            Require(received.Length == 2 && received[0].look == new Vector2(6f, -3f) &&
+                    received[1].look == new Vector2(12f, -6f),
+                "修改本地灵敏度后重发时，旧帧必须保留旧角度，新帧必须应用新倍率。");
+            var queue = new PlayerInputQueue();
+            foreach (PlayerInputFrame input in received)
+            {
+                queue.Push(input);
+                server.Step(queue.ResolveNext());
+                queue.Commit(input.tick);
+            }
+            Require(client.Brain.State.yaw == 18f && client.Brain.State.pitch == 9f &&
+                    server.Brain.State.yaw == client.Brain.State.yaw && server.Brain.State.pitch == client.Brain.State.pitch,
+                "客户端和服务端必须直接应用相同的视角增量，并得到一致的偏航和俯仰。");
+
+            baseline.position += Vector3.right;
+            var reconciler = new PlayerReconciler(client.Simulation, history, new ReconciliationSettings());
+            client.Simulation.SetReplayMode(true);
+            ReconcileResult replay;
+            try
+            {
+                replay = reconciler.Reconcile(new PlayerAuthoritativeSnapshot { Epoch = 1, State = baseline }, 2);
+            }
+            finally { client.Simulation.SetReplayMode(false); }
+            Require(replay.Status == ReconcileStatus.Replayed && replay.ReplayedTicks == 2 &&
+                    replay.After.yaw == server.Brain.State.yaw && replay.After.pitch == server.Brain.State.pitch,
+                "修改灵敏度后的纠偏重放必须得到与服务端一致的视角。");
         }
 
         private static void TestMovementReplay()
@@ -1091,12 +1152,12 @@ namespace FPSGame.Editor.Validation
         {
             private readonly Scene _scene = EditorSceneManager.NewPreviewScene();
             private readonly AK47SO _definition;
-            private readonly PlayerMovementDataSO _movement;
             public PawnRole Role { get; }
             public GameObject Root { get; }
             public PlayerBrain Brain { get; }
             public PlayerHolder Holder { get; }
             public PlayerSightController Sight { get; }
+            public PlayerMovementDataSO MovementData { get; }
             public PlayerSimulation Simulation { get; }
             public PlayerMotionController Motion { get; }
             public PlayerWeaponController Weapon { get; }
@@ -1114,15 +1175,14 @@ namespace FPSGame.Editor.Validation
                 view.SetParent(Root.transform, false);
                 view.localPosition = new Vector3(0f, 1.65f, 0.1f);
                 Set(Sight, "_view", view);
-                Sight.Sensitivity = 1f;
                 Simulation = Root.AddComponent<PlayerSimulation>();
                 PlayerMovementController movementController = Root.GetComponent<PlayerMovementController>();
                 Require(movementController != null, "运动模拟必须自动补齐独立的移动控制器。");
-                _movement = ScriptableObject.CreateInstance<PlayerMovementDataSO>();
-                _movement.hideFlags = HideFlags.HideAndDontSave;
-                Set(_movement, "_moveSpeed", 6f);
-                Set(_movement, "_jumpSpeed", 5f);
-                Set(movementController, "_playerMovementDataSO", _movement);
+                MovementData = ScriptableObject.CreateInstance<PlayerMovementDataSO>();
+                MovementData.hideFlags = HideFlags.HideAndDontSave;
+                Set(MovementData, "_moveSpeed", 6f);
+                Set(MovementData, "_jumpSpeed", 5f);
+                Set(movementController, "_playerMovementDataSO", MovementData);
                 Set(movementController, "_gravityScale", 0f);
                 Invoke(Simulation, "Awake");
                 Simulation.CaptureFromBody();
@@ -1131,6 +1191,7 @@ namespace FPSGame.Editor.Validation
                 Bind(Brain, "Role", role);
                 Bind(Brain, "Simulation", Simulation);
                 Bind(Brain, "Sight", Sight);
+                Bind(Brain, "Movement", movementController);
                 Bind(Brain, "Motion", Motion);
                 Bind(Brain, "Weapon", Weapon);
                 Invoke(Weapon, "OnDisable");
@@ -1192,7 +1253,7 @@ namespace FPSGame.Editor.Validation
                 {
                     if (_scene.IsValid()) EditorSceneManager.ClosePreviewScene(_scene);
                     if (_definition != null) UnityEngine.Object.DestroyImmediate(_definition);
-                    if (_movement != null) UnityEngine.Object.DestroyImmediate(_movement);
+                    if (MovementData != null) UnityEngine.Object.DestroyImmediate(MovementData);
                 }
             }
         }

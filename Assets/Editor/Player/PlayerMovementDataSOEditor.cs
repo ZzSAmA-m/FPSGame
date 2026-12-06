@@ -8,6 +8,7 @@ public sealed class PlayerMovementDataSOEditor : Editor
 {
     private SerializedProperty _moveSpeed;
     private SerializedProperty _jumpSpeed;
+    private SerializedProperty _lookSensitivity;
     private SerializedProperty _groundAcceleration;
     private SerializedProperty _groundFriction;
     private SerializedProperty _stopSpeed;
@@ -24,6 +25,7 @@ public sealed class PlayerMovementDataSOEditor : Editor
     {
         _moveSpeed = serializedObject.FindProperty("_moveSpeed");
         _jumpSpeed = serializedObject.FindProperty("_jumpSpeed");
+        _lookSensitivity = serializedObject.FindProperty("_lookSensitivity");
         _groundAcceleration = serializedObject.FindProperty("_groundAcceleration");
         _groundFriction = serializedObject.FindProperty("_groundFriction");
         _stopSpeed = serializedObject.FindProperty("_stopSpeed");
@@ -78,7 +80,7 @@ public sealed class PlayerMovementDataSOEditor : Editor
         float textWidth = Mathf.Max(0f, rect.width - 72);
         GUI.Label(new Rect(rect.x + 60, rect.y + 6, textWidth, 25), "玩家移动配置", _titleStyle);
         GUI.Label(new Rect(rect.x + 60, rect.y + 33, textWidth, 18),
-            targets.Length > 1 ? $"已选择 {targets.Length} 个移动配置" : "水平移动与起跳参数", EditorStyles.miniLabel);
+            targets.Length > 1 ? $"已选择 {targets.Length} 个移动配置" : "移动、起跳和视角参数", EditorStyles.miniLabel);
     }
 
     private void DrawScriptIcon(Rect rect)
@@ -101,13 +103,15 @@ public sealed class PlayerMovementDataSOEditor : Editor
     {
         using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
         {
-            DrawSectionTitle("基础移动", MovementColor);
-            GUILayout.Label("满幅输入的移动速度与起跳初速度", _descriptionStyle);
+            DrawSectionTitle("基础移动与视角", MovementColor);
+            GUILayout.Label("满幅输入的移动速度、起跳初速度和鼠标转向灵敏度", _descriptionStyle);
             EditorGUILayout.Space(5);
             EditorGUILayout.PropertyField(_moveSpeed,
                 new GUIContent("移动速度", "满幅移动输入对应的期望水平速度，单位：Unity 世界单位/秒。"));
             EditorGUILayout.PropertyField(_jumpSpeed,
                 new GUIContent("起跳速度", "起跳时的初始竖直速度，单位：Unity 世界单位/秒。"));
+            EditorGUILayout.PropertyField(_lookSensitivity,
+                new GUIContent("视角灵敏度", "每单位鼠标增量对应的转角，以度为单位。"));
         }
     }
 

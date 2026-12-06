@@ -44,8 +44,8 @@ namespace FPSGame.Editor.Validation
                 RunCase("恢复保留物理启停状态，重新启用不重置模拟状态", TestPhysicalState, report, ref passed);
                 RunCase("空中及起跳成功当拍保留原有水平移动规则", TestAirCompatibility, report, ref passed);
                 RunCase("回放更新物理朝向，结束后统一提交最终视角", TestReplayView, report, ref passed);
-                RunCase("每拍读取更新后的移动 SO 和视角配置", TestLiveConfiguration, report, ref passed);
-                RunCase("玩家预制体保留移动 SO、重力倍率和接地力", TestPrefabConfiguration, report, ref passed);
+                RunCase("每拍读取更新后的移动 SO 和俯仰限制", TestLiveConfiguration, report, ref passed);
+                RunCase("两个玩家预制体从各自的移动 SO 读取视角灵敏度及移动配置", TestPrefabConfiguration, report, ref passed);
                 return "PASS " + passed + " checks\n" + report;
             }
             finally { _running = false; }
@@ -59,14 +59,14 @@ namespace FPSGame.Editor.Validation
                 "独立移动组件不应依赖 Sight 或 Simulation 组件才能执行。");
             var state = new PlayerSimState();
             scope.Movement.CaptureFromBody(ref state);
-            PlayerMotorConfig config = scope.Movement.BuildConfig(2f, -15f, 15f);
-            var input = new PlayerInputFrame { move = Vector2.up, look = new Vector2(45f, -20f) };
+            PlayerMotorConfig config = scope.Movement.BuildConfig(-15f, 15f);
+            var input = new PlayerInputFrame { move = Vector2.up, look = new Vector2(90f, -20f) };
             const float dt = 0.125f;
             scope.Movement.Step(ref state, input, config, dt);
             Require(Near(state.position, PreviewScope.Origin + Vector3.right * (4.125f * dt)) &&
                     Near(Horizontal(state.velocity), Vector3.right * 4.125f, VelocityTolerance) &&
                     Near(state.yaw, 90f) && Near(state.pitch, 15f),
-                "移动必须使用注入的输入、灵敏度、俯仰限制及步长，并写回调用方状态。");
+                "移动必须使用注入的输入、视角增量、俯仰限制及步长，并写回调用方状态。");
         }
 
         private static void TestTurnAndMove()
@@ -350,7 +350,7 @@ namespace FPSGame.Editor.Validation
             PlayerSimState reset = scope.Simulation.State;
             scope.Simulation.Step(new PlayerInputFrame { tick = 1, move = Vector2.up, look = new Vector2(1f, -1f) });
             Require(Near(scope.Simulation.State.yaw, 1f) && Near(scope.Simulation.State.pitch, 1f),
-                "首拍必须使用初始视角配置。");
+                "首拍必须直接应用输入帧里的视角增量。");
             Set(scope.Data, "_moveSpeed", 12f);
             Set(scope.Data, "_jumpSpeed", 8f);
             Set(scope.Data, "_groundAcceleration", 3f);
@@ -359,16 +359,15 @@ namespace FPSGame.Editor.Validation
             Set(scope.Data, "_surfaceFriction", 0.5f);
             Set(scope.Movement, "_gravityScale", 2f);
             Set(scope.Movement, "_groundedForce", -3f);
-            scope.Sight.Sensitivity = 2f;
             scope.Sight.SetPitchLimit(-4f, 4f);
             reset.verticalVelocity = -1f;
             scope.Simulation.RestoreState(reset);
             scope.Simulation.Step(new PlayerInputFrame { tick = 2, move = Vector2.up, look = new Vector2(5f, -5f) });
             PlayerSimState changed = scope.Simulation.State;
             Require(Near(Horizontal(changed.velocity).magnitude, 0.3f, VelocityTolerance) &&
-                    Near(changed.yaw, 10f) && Near(changed.pitch, 4f) &&
+                    Near(changed.yaw, 5f) && Near(changed.pitch, 4f) &&
                     Near(changed.verticalVelocity, -3f + GForce.globalGForce * 2f * SimTime.StepSeconds),
-                "下一拍必须使用新速度 12、加速度 3、表面摩擦 0.5，并同步更新重力与视角配置。");
+                "下一拍必须使用新速度 12、加速度 3、表面摩擦 0.5，并同步更新重力与俯仰限制。");
             reset.velocity = Vector3.forward;
             scope.Simulation.RestoreState(reset);
             scope.Simulation.Step(new PlayerInputFrame { tick = 3 });
@@ -376,7 +375,7 @@ namespace FPSGame.Editor.Validation
                 "新的停止速度 2、摩擦 2 和表面摩擦 0.5 必须直接参与下一拍无输入减速。");
             scope.Simulation.RestoreState(reset);
             PlayerStepResult jump = scope.Simulation.Step(new PlayerInputFrame { tick = 4, jump = true });
-            PlayerMotorConfig config = scope.Movement.BuildConfig(scope.Sight.Sensitivity, scope.Sight.MinPitch, scope.Sight.MaxPitch);
+            PlayerMotorConfig config = scope.Movement.BuildConfig(scope.Sight.MinPitch, scope.Sight.MaxPitch);
             Require(jump.jumped && Near(scope.Simulation.State.verticalVelocity, 8f) &&
                     Near(config.groundedForce, -3f),
                 "修改后的跳速和接地力也必须在下一拍读取。");
@@ -384,22 +383,32 @@ namespace FPSGame.Editor.Validation
 
         private static void TestPrefabConfiguration()
         {
-            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player/Player.prefab");
-            Require(prefab != null && prefab.GetComponents<PlayerMovementController>().Length == 1 &&
+            AssertPrefabConfiguration("Assets/Editor/Player/Player.prefab",
+                "Assets/SO/PlayerData/MoveMent/MovementDataTest1.asset");
+            AssertPrefabConfiguration("Assets/Prefabs/Player/Player.prefab",
+                "Assets/SO/PlayerData/MoveMent/MovementDataPlayer.asset");
+        }
+
+        private static void AssertPrefabConfiguration(string prefabPath, string dataPath)
+        {
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+            PlayerMovementController movement = prefab != null ? prefab.GetComponent<PlayerMovementController>() : null;
+            Require(movement != null && prefab.GetComponents<PlayerMovementController>().Length == 1 &&
                     prefab.GetComponents<PlayerSimulation>().Length == 1,
-                "玩家预制体必须同时包含唯一的移动组件和模拟组件。");
-            PlayerMovementDataSO expected = AssetDatabase.LoadAssetAtPath<PlayerMovementDataSO>(
-                AssetDatabase.GUIDToAssetPath("ea860f4d7585d8f48a213ed1d68e58f2"));
-            var serialized = new SerializedObject(prefab.GetComponent<PlayerMovementController>());
+                $"{prefabPath} 必须同时包含唯一的移动组件和模拟组件。");
+            PlayerMovementDataSO expected = AssetDatabase.LoadAssetAtPath<PlayerMovementDataSO>(dataPath);
+            var serialized = new SerializedObject(movement);
             Require(expected != null &&
                     serialized.FindProperty("_playerMovementDataSO").objectReferenceValue == expected &&
-                    Near(serialized.FindProperty("_gravityScale").floatValue, 2f) &&
+                    Near(movement.LookSensitivity, expected.LookSensitivity) &&
+                    Near(serialized.FindProperty("_gravityScale").floatValue, 1f) &&
                     Near(serialized.FindProperty("_groundedForce").floatValue, 0f),
-                "拆分后必须保留原移动 SO、重力倍率 2 和接地力 0，不能退回新组件默认值。");
-            PlayerMotorConfig config = prefab.GetComponent<PlayerMovementController>().BuildConfig(1f, -89f, 89f);
-            Require(Near(config.groundAcceleration, 5.5f) && Near(config.groundFriction, 5.2f) &&
+                $"{prefabPath} 应通过对应的移动配置读取视角灵敏度，并保留重力倍率和接地力。");
+            PlayerMotorConfig config = movement.BuildConfig(-89f, 89f);
+            Require(Near(config.moveSpeed, 6f) && Near(config.jumpSpeed, 4f) &&
+                    Near(config.groundAcceleration, 5.5f) && Near(config.groundFriction, 5.2f) &&
                     Near(config.stopSpeed, 1.92f) && Near(config.surfaceFriction, 1f),
-                "玩家预设必须采用已约定的地面加速、摩擦、停止速度和表面摩擦默认值。");
+                $"{prefabPath} 应继续使用既定的移动、起跳和地面响应参数。");
         }
 
         private static Vector3 Horizontal(Vector3 value) => new(value.x, 0f, value.z);
@@ -471,7 +480,6 @@ namespace FPSGame.Editor.Validation
                 Transform view = CreateRoot("MovementValidationView").transform;
                 view.SetParent(Root.transform, false);
                 Set(Sight, "_view", view);
-                Sight.Sensitivity = 1f;
                 Simulation = Root.AddComponent<PlayerSimulation>();
                 typeof(PlayerSimulation).GetMethod("Awake", PrivateInstance).Invoke(Simulation, null);
                 Simulation.CaptureFromBody();

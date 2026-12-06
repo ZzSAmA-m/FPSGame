@@ -8,35 +8,55 @@ namespace Audio
         void Init()
         {
             ClearAudioSources();
-            ResolveInjectedChannelIds();
-            GenerateChannels(_injectedChannelIds);
+            GenerateChannels();
         }
 
-        private void ResolveInjectedChannelIds()
+        private void GenerateChannels()
         {
             _injectedChannelIds ??= new List<int>();
-            if (_injectedChannelNames == null || _injectedChannelNames.Count == 0)
-                return;
+            var useChannelNames = _injectedChannelNames is { Count: > 0 };
+            if (useChannelNames)
+                _injectedChannelIds.Clear();
 
-            _injectedChannelIds.Clear();
-            foreach (var name in _injectedChannelNames)
+            var manager = AudioManager.Instance;
+            var defaultMixerGroup = manager != null ? manager.DefaultMixerGroup : null;
+            var channelCount = useChannelNames ? _injectedChannelNames.Count : _injectedChannelIds.Count;
+            for (var index = 0; index < channelCount; index++)
             {
-                if (!string.IsNullOrEmpty(name) && AudioChannelType.Channels.TryGetValue(name, out var id))
+                int id;
+                if (useChannelNames)
+                {
+                    var name = _injectedChannelNames[index];
+                    if (string.IsNullOrEmpty(name) || !AudioChannelType.Channels.TryGetValue(name, out id))
+                    {
+                        Debug.LogWarning($"AudioPlayer 找不到通道 {name}。", this);
+                        continue;
+                    }
+
                     _injectedChannelIds.Add(id);
+                }
                 else
-                    Debug.LogWarning($"AudioPlayer 找不到通道 {name}。", this);
-            }
-        }
+                {
+                    id = _injectedChannelIds[index];
+                }
 
-        void GenerateChannels(IEnumerable<int> channels)
-        {
-            foreach (var id in channels)
-            {
                 if (_channels.ContainsKey(id))
                     continue;
 
+                // 用序列化条目的下标取 Mixer，跳过失效通道时仍能保持对应关系。
+                var outputMixerGroup = defaultMixerGroup;
+                if (_injectedMixers != null && index < _injectedMixers.Count &&
+                    _injectedMixerGroups != null && index < _injectedMixerGroups.Count)
+                {
+                    var mixer = _injectedMixers[index];
+                    var group = _injectedMixerGroups[index];
+                    if (mixer != null && group != null && group.audioMixer == mixer)
+                        outputMixerGroup = group;
+                }
+
                 var source = gameObject.AddComponent<AudioSource>();
                 source.playOnAwake = false;
+                source.outputAudioMixerGroup = outputMixerGroup;
                 _channels.Add(id, new AudioChannel(source));
             }
         }

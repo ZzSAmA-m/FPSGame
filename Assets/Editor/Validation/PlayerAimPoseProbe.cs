@@ -25,6 +25,7 @@ namespace FPSGame.Editor.Validation
             {
                 var motion = brain.GetComponent<PlayerMotionController>();
                 var sight = brain.GetComponent<PlayerSightController>();
+                var movement = brain.Movement;
                 var aim = brain.GetComponent<PlayerAimPoseController>();
                 var holder = brain.GetComponent<PlayerHolder>();
                 var model = brain.GetComponent<PlayerModelController>();
@@ -46,7 +47,7 @@ namespace FPSGame.Editor.Validation
                     ["netId"] = brain.GetComponent<NetworkIdentity>()?.netId ?? 0u,
                     ["role"] = brain.Role.ToString(), ["view"] = motion?.StateMachine.View.ToString(),
                     ["yaw"] = brain.transform.eulerAngles.y, ["appliedPitch"] = sight != null ? new JValue(sight.AppliedPitch) : JValue.CreateNull(),
-                    ["sensitivity"] = sight != null ? new JValue(sight.Sensitivity) : JValue.CreateNull(),
+                    ["sensitivity"] = movement != null ? new JValue(movement.LookSensitivity) : JValue.CreateNull(),
                     ["simulationPitch"] = brain.Role == PawnRole.Interpolated ? JValue.CreateNull() : new JValue(brain.State.pitch),
                     ["hasAimComponent"] = aim != null, ["hasAppliedPose"] = aim != null && aim.HasAppliedPose,
                     ["hasCompleteBindings"] = HasBindings(aim),

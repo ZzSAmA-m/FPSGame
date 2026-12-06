@@ -11,7 +11,7 @@ public class Tester : MonoBehaviour
         GameModule.UI.Show<HUDUI>();
         GameModule.UI.Show<CrossHairUI>();
         player=GetComponent<AudioPlayer>();
-        AudioTestmd().Forget();
+        // AudioTestmd().Forget();
     }
 
     async UniTask AudioTestmd()

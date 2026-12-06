@@ -9,7 +9,6 @@ namespace GamePlay.Player
     /// </summary>
     public class PlayerSightController : MonoBehaviour
     {
-        [SerializeField, Min(0f)] float _sensitivity = 0.12f;
         [SerializeField] float _minPitch = -89f;
         [SerializeField] float _maxPitch = 89f;
         [SerializeField] Transform _view;
@@ -17,12 +16,6 @@ namespace GamePlay.Player
         bool _lookEnabled;
         float _yaw;
         float _pitch;
-
-        public float Sensitivity
-        {
-            get => _sensitivity;
-            set => _sensitivity = Mathf.Max(0f, value);
-        }
 
         public float MinPitch
         {

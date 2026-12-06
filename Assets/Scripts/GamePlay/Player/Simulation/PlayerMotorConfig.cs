@@ -10,7 +10,6 @@ namespace GamePlay.Player.Simulation
         public float surfaceFriction;
         public float gravity;
         public float groundedForce;
-        public float lookSensitivity;
         public float minPitch;
         public float maxPitch;
     }
