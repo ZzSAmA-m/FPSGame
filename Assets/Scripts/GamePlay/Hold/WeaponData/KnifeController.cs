@@ -21,6 +21,7 @@ namespace GamePlay.HoldSystem
         private bool _useSecondDraw;
 
         public Knife Knife => Weapon as Knife;
+        internal bool UsesSecondDraw => _useSecondDraw;
 
         public override bool CanBind(WeaponBase weapon) => weapon is Knife;
 
@@ -44,7 +45,7 @@ namespace GamePlay.HoldSystem
 
             (string actorState, string modelState) = (state, firstPerson) switch
             {
-                (KnifeState.Preparing, true) => _useSecondDraw
+                (KnifeState.Preparing, true) => UsesSecondDraw
                     ? (FirstPersonDraw2, ModelClipPrefix + FirstPersonDraw2)
                     : (FirstPersonDraw, ModelFirstPersonDraw),
                 (KnifeState.LightAttack, true) => ("fp_light_miss1_but", ModelClipPrefix + "fp_light_miss1_butterfly"),

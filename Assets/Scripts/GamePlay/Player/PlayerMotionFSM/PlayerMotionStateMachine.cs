@@ -8,8 +8,7 @@ namespace GamePlay.Player.MotionFSM
     /// <summary>独立的角色动作状态机，只接收动作上下文并发布语义事件。</summary>
     public sealed class PlayerMotionStateMachine
     {
-        private readonly PlayerMotionState _thirdPersonState;
-        private readonly PlayerFPMotionState _firstPersonState;
+        private readonly PlayerMotionState _rootState;
         private PlayerHoldPose _equipmentPose = PlayerHoldPose.Knife;
 
         public IState CurState { get; private set; }
@@ -22,7 +21,7 @@ namespace GamePlay.Player.MotionFSM
         internal Vector3 LocalVelocity { get; private set; }
         internal PlayerHoldPose EquipmentPose => HasEquippedWeapon ? _equipmentPose : PlayerHoldPose.Knife;
 
-        /// <summary>在退出旧状态、切换视角及移动模型之前通知表现层撤销旧覆盖。</summary>
+        /// <summary>在切换视角和移动模型之前通知表现层撤销旧覆盖。</summary>
         public event Action<EPlayerModelType, EPlayerModelType> OnViewChanging;
         public event Action<EPlayerModelType> OnViewChanged;
         public event Action<EStandRunState> OnLocomotionChanged;
@@ -36,26 +35,29 @@ namespace GamePlay.Player.MotionFSM
             if (movementThreshold < 0f || float.IsNaN(movementThreshold) || float.IsInfinity(movementThreshold))
                 throw new ArgumentOutOfRangeException(nameof(movementThreshold));
             MovementThreshold = movementThreshold;
-            _thirdPersonState = new PlayerMotionState(this);
-            _firstPersonState = new PlayerFPMotionState(this);
+            _rootState = new PlayerMotionState(this);
         }
 
-        /// <summary>切换动作视角；在停止后调用也会重新启动状态机。</summary>
+        /// <summary>切换表现视角。未启动时进入共享动作树，运行中的动作状态随视角切换保留。</summary>
         public void SetView(EPlayerModelType view)
         {
             if (view != EPlayerModelType.FP && view != EPlayerModelType.TP)
                 throw new ArgumentOutOfRangeException(nameof(view));
-            if (IsStarted && View == view)
+            bool starting = !IsStarted;
+            if (!starting && View == view)
                 return;
 
             if (View != view)
                 OnViewChanging?.Invoke(View, view);
-            CurState?.OnExit();
             View = view;
-            IsStarted = true;
-            CurState = view == EPlayerModelType.TP ? _thirdPersonState : _firstPersonState;
+            if (starting)
+            {
+                IsStarted = true;
+                CurState = _rootState;
+            }
             OnViewChanged?.Invoke(view);
-            CurState.OnEnter();
+            if (starting)
+                CurState?.OnEnter();
         }
 
         /// <summary>保存装备信息；运行时同姿态重新装备也会通知持握状态重新进入。</summary>
@@ -100,6 +102,7 @@ namespace GamePlay.Player.MotionFSM
             CurState?.OnExit();
             CurState = null;
             LocalVelocity = Vector3.zero;
+            Locomotion = EStandRunState.NONE;
         }
 
         internal void EnterHoldPose(PlayerHoldPose pose)

@@ -32,10 +32,7 @@ namespace GamePlay.Player
             _motion.OnViewChanged += ApplyView;
             _motion.OnHoldPoseChanged += ApplyHoldPose;
             if (_motion.IsStarted)
-            {
                 ApplyView(_motion.View);
-                ApplyHoldPose(_motion.HoldPose);
-            }
         }
 
         private void OnDisable()
@@ -54,11 +51,13 @@ namespace GamePlay.Player
             SetVisible(FpModels, firstPerson);
             _e_PlayerModelType = view;
             Transform parent = firstPerson ? FPModelParent : TPModelParent;
-            if (SourceModel == null || parent == null)
-                return;
-            SourceModel.SetParent(parent, false);
-            SourceModel.localPosition = Vector3.zero;
-            SourceModel.localRotation = Quaternion.identity;
+            if (SourceModel != null && parent != null)
+            {
+                SourceModel.SetParent(parent, false);
+                SourceModel.localPosition = Vector3.zero;
+                SourceModel.localRotation = Quaternion.identity;
+            }
+            ApplyHoldPose(_motion.HoldPose);
         }
 
         private void ApplyHoldPose(PlayerHoldPose pose)

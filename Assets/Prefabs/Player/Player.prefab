@@ -163,6 +163,8 @@ GameObject:
   - component: {fileID: 8836023211097811382}
   - component: {fileID: 5965594921007537763}
   - component: {fileID: 5176807006784760236}
+  - component: {fileID: 1701086909615567730}
+  - component: {fileID: 4831261840396152734}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -403,6 +405,43 @@ MonoBehaviour:
   _playerMovementDataSO: {fileID: 11400000, guid: eb3513bdc050412c8fc7cb7c73b36f8a, type: 2}
   _gravityScale: 1
   _groundedForce: 0
+--- !u!114 &1701086909615567730
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9216788586805276984}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1d0ca88336edf8d468a1241ffee2dab9, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Audio.AudioPlayer
+  _injectedChannelIds: 8a14494549426a3ac2260082
+  _injectedChannelNames:
+  - Player.FOOTSTEP
+  - Weapon.FIRE
+  - Weapon.RELOAD
+  _injectedMixers:
+  - {fileID: 24100000, guid: e0f8e92890bde8c45afb158b0a1e9c97, type: 2}
+  - {fileID: 24100000, guid: e0f8e92890bde8c45afb158b0a1e9c97, type: 2}
+  - {fileID: 24100000, guid: e0f8e92890bde8c45afb158b0a1e9c97, type: 2}
+  _injectedMixerGroups:
+  - {fileID: 2078685010523169376, guid: e0f8e92890bde8c45afb158b0a1e9c97, type: 2}
+  - {fileID: -7158140131489258166, guid: e0f8e92890bde8c45afb158b0a1e9c97, type: 2}
+  - {fileID: -7158140131489258166, guid: e0f8e92890bde8c45afb158b0a1e9c97, type: 2}
+--- !u!114 &4831261840396152734
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9216788586805276984}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b4857f2cfa904e5a964c62a371a67c04, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::GamePlay.Player.PlayerAudioController
 --- !u!1001 &1464887240275943563
 PrefabInstance:
   m_ObjectHideFlags: 0

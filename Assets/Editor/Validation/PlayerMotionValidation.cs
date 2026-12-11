@@ -2,13 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Core.Utility;
+using GamePlay.Player;
 using GamePlay.Player.MotionFSM;
 using Unity.Pipeline.Commands;
+using UnityEditor;
 using UnityEngine;
 
 namespace FPSGame.Editor.Validation
 {
-    /// <summary>不创建角色、Animator 或模型，验证动作状态机的语义事件与生命周期。</summary>
+    /// <summary>验证动作状态与视角事件。运行模式下额外验证 Animator 对当前步态的应用。</summary>
     public static class PlayerMotionValidation
     {
         [CliCommand("player_motion_validate", "Validate presentation-independent player motion events", Tags = new[] { "fpsgame/validation" })]
@@ -18,14 +20,17 @@ namespace FPSGame.Editor.Validation
             int passed = 0;
             RunCase("无表现组件也能启动并发布动作事件", TestStandaloneMachine, report, ref passed);
             RunCase("TP 待机与四方向移动只在变化时通知", TestLocomotion, report, ref passed);
+            RunCase("FP 持续更新移动，切回 TP 当拍读取当前状态", TestLocomotionAcrossViews, report, ref passed);
             RunCase("视角切换保留装备姿态且同视角幂等", TestViews, report, ref passed);
-            RunCase("视角切换前通知在原视角退出前发生且同视角幂等", TestViewChangingBoundary, report, ref passed);
+            RunCase("视角切换先通知清理旧表现，同视角保持幂等", TestViewChangingBoundary, report, ref passed);
             RunCase("装备、同类换装及卸下均发布持握动作", TestEquipment, report, ref passed);
             RunCase("真实装备屏蔽旧模型切换按键", TestWeaponInput, report, ref passed);
             RunCase("停止后不发布，反复启动不累积内部订阅", TestStopAndRestart, report, ref passed);
             RunCase("普通事件监听可以独立订阅与退订", TestSubscribers, report, ref passed);
             RunCase("不同角色的状态与事件互不影响", TestIndependentMachines, report, ref passed);
             RunCase("无效移动阈值被拒绝", TestInvalidThresholds, report, ref passed);
+            if (Application.isPlaying)
+                RunCase("实际 Animator 切回 TP 后首次求值使用当前步态", TestAnimatorOnReturnToThirdPerson, report, ref passed);
             return "PASS " + passed + " checks\n" + report;
         }
 
@@ -39,7 +44,7 @@ namespace FPSGame.Editor.Validation
             Require(!machine.IsStarted && machine.CurState == null, "构造状态机不应自动开始角色动作。");
             machine.SetView(EPlayerModelType.TP);
             Require(machine.IsStarted && machine.CurState != null && machine.View == EPlayerModelType.TP,
-                "不提供 Animator 或模型也应能进入 TP 状态。");
+                "无表现组件时也应以当前 TP 视角启动共享动作树。");
             Require(views.Count == 1 && views[0] == EPlayerModelType.TP &&
                     poses.Count == 1 && poses[0] == PlayerHoldPose.Knife,
                 "首次进入必须让独立订阅者获知视角和初始持握姿态。");
@@ -77,6 +82,77 @@ namespace FPSGame.Editor.Validation
             machine.Stop();
         }
 
+        private static void TestLocomotionAcrossViews()
+        {
+            var machine = new PlayerMotionStateMachine(2f);
+            machine.SetView(EPlayerModelType.TP);
+            var root = machine.CurState;
+            int movementEvents = 0;
+            EStandRunState directionOnReturn = EStandRunState.NONE;
+            machine.OnLocomotionChanged += _ => movementEvents++;
+            machine.OnViewChanged += view =>
+            {
+                if (view == EPlayerModelType.TP)
+                    directionOnReturn = machine.Locomotion;
+            };
+            AdvanceDirection(machine, Vector3.forward * 3f);
+
+            foreach (var (velocity, expected) in new[]
+            {
+                (Vector3.forward * 3f, EStandRunState.N),
+                (Vector3.right * 3f, EStandRunState.E),
+                (Vector3.zero, EStandRunState.NONE),
+                (Vector3.back * 3f, EStandRunState.S)
+            })
+            {
+                int beforeViewChange = movementEvents;
+                machine.SetView(EPlayerModelType.FP);
+                Require(movementEvents == beforeViewChange, "切到 FP 不应改写移动状态。");
+                AdvanceDirection(machine, velocity);
+                Require(machine.Locomotion == expected, $"FP 中应更新为 {expected}，实际为 {machine.Locomotion}。");
+                beforeViewChange = movementEvents;
+                machine.SetView(EPlayerModelType.TP);
+                Require(directionOnReturn == expected && machine.Locomotion == expected &&
+                        movementEvents == beforeViewChange && ReferenceEquals(machine.CurState, root),
+                    $"切回 TP 当拍应读取 {expected} 并保留动作树，实际为 {machine.Locomotion}。");
+            }
+            machine.Stop();
+        }
+
+        private static void TestAnimatorOnReturnToThirdPerson()
+        {
+            var controller = AssetDatabase.LoadAssetAtPath<RuntimeAnimatorController>(
+                "Assets/Resources/CS2/Agents/ctm_fbi_meter/meter_fbi_controller.controller");
+            Require(controller != null, "缺少角色 Animator 控制器。");
+            var root = new GameObject("LocomotionViewValidation") { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                root.SetActive(false);
+                var animator = root.AddComponent<Animator>();
+                animator.runtimeAnimatorController = controller;
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                var motion = root.AddComponent<PlayerMotionController>();
+                root.AddComponent<PlayerAnimatorController>();
+                root.SetActive(true);
+
+                foreach (var (velocity, stateHash) in new[]
+                {
+                    (Vector3.right * 3f, PlayerAnimatorName.run_e),
+                    (Vector3.zero, PlayerAnimatorName.idle)
+                })
+                {
+                    motion.SetView(EPlayerModelType.FP);
+                    AdvanceDirection(motion.StateMachine, velocity);
+                    motion.SetView(EPlayerModelType.TP);
+                    animator.Update(0f);
+                    int layer = PlayerAnimatorController.DownLayer;
+                    Require(animator.GetCurrentAnimatorStateInfo(layer).shortNameHash == stateHash &&
+                            !animator.IsInTransition(layer), "切回 TP 后下半身应直接播放当前步态。");
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
         private static void TestViews()
         {
             var machine = new PlayerMotionStateMachine();
@@ -88,13 +164,15 @@ namespace FPSGame.Editor.Validation
             Require(views == 0 && poses == 0, "未启动时装备参数应保存到状态机，而非请求播放。");
             machine.SetView(EPlayerModelType.TP);
             machine.SetView(EPlayerModelType.FP);
-            Require(machine.View == EPlayerModelType.FP && machine.HoldPose == PlayerHoldPose.Rifle && views == 2 && poses == 2,
-                "进入 FP 应保留当前步枪姿态并通知表现层。");
+            Require(machine.View == EPlayerModelType.FP && machine.HoldPose == PlayerHoldPose.Rifle && views == 2 && poses == 1,
+                "进入 FP 应沿用当前步枪姿态并且只发布视角通知。");
             machine.SetView(EPlayerModelType.FP);
-            Require(views == 2 && poses == 2, "重复设置当前视角不应重播拔枪。");
+            Require(views == 2 && poses == 1, "重复设置当前视角应保持幂等。");
+            machine.SetEquipment(true, PlayerHoldPose.Knife);
+            Require(machine.HoldPose == PlayerHoldPose.Knife && poses == 2, "FP 下换装应更新共享持握姿态。");
             machine.SetView(EPlayerModelType.TP);
-            Require(machine.View == EPlayerModelType.TP && machine.HoldPose == PlayerHoldPose.Rifle && views == 3 && poses == 3,
-                "切回 TP 后应再次进入正确持握动作。");
+            Require(machine.View == EPlayerModelType.TP && machine.HoldPose == PlayerHoldPose.Knife && views == 3 && poses == 2,
+                "切回 TP 应沿用 FP 中更新过的持握姿态。");
             machine.Stop();
         }
 

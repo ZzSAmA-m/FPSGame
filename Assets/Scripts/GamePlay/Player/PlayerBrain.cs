@@ -89,7 +89,10 @@ namespace GamePlay.Player
             try
             {
                 var previous = Weapon.CurrentSlot;
-                Motion.Present(Simulation.Step(acceptsGameplayInput ? input : input.WithoutActions()));
+                var acceptedInput = acceptsGameplayInput ? input : input.WithoutActions();
+                PlayerStepResult movement = Simulation.Step(acceptedInput);
+                ApplyWeaponSlotInput(acceptedInput);
+                Motion.Present(movement);
                 var selected = Weapon.CurrentSlot;
                 _serverSwitchedSlot = selected != previous ? selected : null;
                 _serverFireSlot = selected.GetValueOrDefault();
@@ -145,6 +148,7 @@ namespace GamePlay.Player
         {
             PlayerStepResult movement = Simulation.Step(input);
             var previousWeaponSlot = Weapon.CurrentSlot;
+            ApplyWeaponSlotInput(input);
             Motion.Present(movement);
             var selectedWeaponSlot = Weapon.CurrentSlot;
             var switchedWeaponSlot = selectedWeaponSlot != previousWeaponSlot ? selectedWeaponSlot : null;
@@ -156,6 +160,19 @@ namespace GamePlay.Player
             Ray ray = fired ? GetShootRay() : default;
             return new PlayerLiveStepResult(State, fired, ray.origin, ray.direction, fireWeaponSlot,
                 switchedWeaponSlot, weaponActions);
+        }
+
+        private void ApplyWeaponSlotInput(in PlayerInputFrame input)
+        {
+            if ((!input.key1 && !input.key2 && !input.key3) || !TryGetComponent(out PlayerHolder holder))
+                return;
+
+            if (input.key1)
+                holder.SelectSlot(WeaponSlot.Rifle);
+            if (input.key2)
+                holder.SelectSlot(WeaponSlot.Pistol);
+            if (input.key3)
+                holder.SelectSlot(WeaponSlot.Knife);
         }
 
         void ValidateLive(PawnRole expectedRole)

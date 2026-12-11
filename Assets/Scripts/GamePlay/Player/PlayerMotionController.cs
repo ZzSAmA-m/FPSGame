@@ -74,18 +74,21 @@ namespace GamePlay.Player
 
         public void SetView(EPlayerModelType view) => StateMachine.SetView(view);
 
-        /// <summary>消费玩家门面提交的实时运动结果，切栏先于这一拍的枪械驱动。</summary>
+        /// <summary>消费实时起跳结果和无装备容器时的旧模型调试输入。</summary>
         public void Present(in PlayerStepResult result)
         {
             if (!isActiveAndEnabled)
                 return;
 
-            if (result.key1)
-                HandleWeaponInput(WeaponInputAction.Key1);
-            if (result.key2)
-                HandleWeaponInput(WeaponInputAction.Key2);
-            if (result.key3)
-                HandleWeaponInput(WeaponInputAction.Key3);
+            if (_holder == null)
+            {
+                if (result.key1)
+                    StateMachine.HandleWeaponInput(WeaponInputAction.Key1);
+                if (result.key2)
+                    StateMachine.HandleWeaponInput(WeaponInputAction.Key2);
+                if (result.key3)
+                    StateMachine.HandleWeaponInput(WeaponInputAction.Key3);
+            }
             if (result.jumped)
                 OnJumped?.Invoke();
         }
@@ -95,20 +98,6 @@ namespace GamePlay.Player
             WeaponBase weapon = _holder != null ? _holder.CurrentWeapon : null;
             StateMachine.SetEquipment(weapon != null,
                 weapon is Gun ? PlayerHoldPose.Rifle : PlayerHoldPose.Knife);
-        }
-
-        private void HandleWeaponInput(WeaponInputAction action)
-        {
-            if (_holder != null)
-            {
-                switch (action)
-                {
-                    case WeaponInputAction.Key1: _holder.SelectSlot(WeaponSlot.Rifle); return;
-                    case WeaponInputAction.Key2: _holder.SelectSlot(WeaponSlot.Pistol); return;
-                    case WeaponInputAction.Key3: _holder.SelectSlot(WeaponSlot.Knife); return;
-                }
-            }
-            StateMachine.HandleWeaponInput(action);
         }
 
         private void OnValidate()

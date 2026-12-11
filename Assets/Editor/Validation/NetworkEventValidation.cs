@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using Audio;
+using Core.Utility;
 using GamePlay.HoldSystem;
 using GamePlay.Player;
 using GamePlay.Player.Simulation;
@@ -52,7 +54,10 @@ namespace FPSGame.Editor.Validation
                 RunCase("客户端事件定位远端射手，选择栏位并只播放一次表现", TestRemoteFirePresentation, report, ref passed);
                 RunCase("事件处理器覆盖缺失装备、未知事件和表现异常，并继续交付", TestEventHandlerFailures, report, ref passed);
                 RunCase("本地预测射击在没有服务器确认时保留已发生结果", TestUnconfirmedOwnerShot, report, ref passed);
-                RunCase("已有开火音效支持空、单个和多个音频，并在连续开火时返回有效索引", TestFireAudioSelection, report, ref passed);
+                RunCase("玩家预制体和 SampleScene 实际联网生成的玩家均已配置音频组件", TestPlayerAudioPrefabs, report, ref passed);
+                RunCase("玩家音频随机覆盖真实 AK47 音效包中的四个枪声，且相邻两发不重复", TestFireAudioSelection, report, ref passed);
+                RunCase("本地武器音效以 2D 播放，远端只播放空间化枪声和换弹音效", TestPlayerAudioRouting, report, ref passed);
+                RunCase("蝴蝶刀按出刀动画选择对应音效，只在本地出刀时播放一次", TestKnifeDrawAudioRouting, report, ref passed);
                 RunCase("切枪事件经 Mirror 完整往返，发布器与开火共用连续全局序号", TestWeaponSwitchProtocol, report, ref passed);
                 RunCase("切枪事件定位远端玩家并保持幂等，本地预测通过确认保留选择", TestWeaponSwitchRouting, report, ref passed);
                 RunCase("远端准备计时随切刀、替换和停用取消，开火完成准备且保留模拟状态", TestRemotePrepareLifecycle, report, ref passed);
@@ -484,38 +489,226 @@ namespace FPSGame.Editor.Validation
                 "本地预测射击在权威确认缺失或拒绝时应保留已经发生的结果。");
         }
 
+        private static void TestPlayerAudioPrefabs()
+        {
+            GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Player/Player.prefab");
+            RequireAudioComponents(prefab, "Player 预制体");
+
+            Scene scene = EditorSceneManager.OpenPreviewScene("Assets/Scenes/SampleScene.unity");
+            Require(scene.IsValid(), "应能打开 SampleScene 的独立预览。");
+            try
+            {
+                FPSNetworkManager networkManager = null;
+                foreach (GameObject root in scene.GetRootGameObjects())
+                {
+                    networkManager = root.GetComponentInChildren<FPSNetworkManager>(true);
+                    if (networkManager != null)
+                        break;
+                }
+                Require(networkManager != null, "SampleScene 必须包含实际生成玩家的网络管理器。");
+                RequireAudioComponents(networkManager.playerPrefab, "SampleScene 网络管理器使用的玩家预制体");
+            }
+            finally { EditorSceneManager.ClosePreviewScene(scene); }
+        }
+
+        private static void RequireAudioComponents(GameObject prefab, string description)
+        {
+            AudioPlayer player = prefab != null ? prefab.GetComponent<AudioPlayer>() : null;
+            Require(player != null && prefab.TryGetComponent(out PlayerAudioController _),
+                description + "必须同时挂载玩家音频控制器和 AudioPlayer。");
+            using var serialized = new SerializedObject(player);
+            SerializedProperty names = serialized.FindProperty("_injectedChannelNames");
+            var channels = new HashSet<string>();
+            for (int index = 0; index < names.arraySize; index++)
+                channels.Add(names.GetArrayElementAtIndex(index).stringValue);
+            Require(channels.Contains("Weapon.FIRE") && channels.Contains("Weapon.RELOAD"),
+                description + "必须注入枪声和换弹通道。");
+        }
+
         private static void TestFireAudioSelection()
         {
             using var scope = new PreviewScope();
-            scope.Root.AddComponent<AudioSource>();
-            var audio = scope.Root.AddComponent<PlayerFireAudioTester>();
+            var resources = new AudioResourceManager();
+            var audio = scope.Root.AddComponent<PlayerAudioController>();
             Invoke(audio, "Awake");
-            FieldInfo clips = typeof(PlayerFireAudioTester).GetField("_fireAudios", PrivateInstance);
-            FieldInfo last = typeof(PlayerFireAudioTester).GetField("_lastRand", PrivateInstance);
-            clips.SetValue(audio, new List<AudioClip>());
-            Invoke(audio, "OnShot", new object[] { null });
+            Invoke(audio, "LoadClips", resources);
+            var expected = new HashSet<AudioClip>();
+            foreach (string key in new[] { "ak47_01", "ak47_02", "ak47_03", "ak47_04" })
+            {
+                Require(resources.TryRequestClip("AK47." + key, out AudioClip clip) && expected.Add(clip),
+                    "AK47 音效包缺少独立开火变体 " + key);
+            }
+            foreach (string key in new[] { "ak47_boltpull_01", "ak47_clipout_01", "ak47_addammo_02" })
+            {
+                Require(resources.TryRequestClip("AK47." + key, out _), "AK47 音效包缺少动作音效 " + key);
+            }
+
             UnityEngine.Random.State randomState = UnityEngine.Random.state;
             try
             {
                 UnityEngine.Random.InitState(7319);
-                foreach (int count in new[] { 1, 2, 3 })
+                AudioClip previous = null;
+                var selected = new HashSet<AudioClip>();
+                for (int shot = 0; shot < 100; shot++)
                 {
-                    clips.SetValue(audio, new List<AudioClip>(new AudioClip[count]));
-                    last.SetValue(audio, -1);
-                    int previous = -1;
-                    var selected = new HashSet<int>();
-                    for (int shot = 0; shot < 100; shot++)
-                    {
-                        int index = (int)Invoke(audio, "GetRand");
-                        Require(index >= 0 && index < count && (count == 1 || index != previous),
-                            "音效选择必须返回有效索引，多音频配置的相邻射击应选择不同音频。");
-                        previous = index;
-                        selected.Add(index);
-                    }
-                    Require(selected.Count == count, "随机音效选择应覆盖所有配置条目。");
+                    var clip = (AudioClip)Invoke(audio, "SelectFireClip");
+                    Require(expected.Contains(clip) && clip != previous, "枪声必须来自四个指定资源，且相邻两发应使用不同音频。");
+                    selected.Add(clip);
+                    previous = clip;
                 }
+                Require(selected.SetEquals(expected), "随机音效选择应覆盖全部四个枪声资源。");
             }
             finally { UnityEngine.Random.state = randomState; }
+        }
+
+        private static void TestPlayerAudioRouting()
+        {
+            using var owner = new PreviewScope();
+            using var remote = new PreviewScope();
+            var resources = new AudioResourceManager();
+            PlayerAudioController audio = AttachAudio(owner, resources, out AudioSource localFire, out AudioSource localAction);
+            AK47 gun = owner.EquipRifle();
+            Require(localAction.spatialBlend == 0f && !localAction.spatialize, "本地切到 AK47 应播放 2D 切枪声。");
+            for (uint tick = 0; tick <= gun.Config.PrepareTicks; tick++) owner.Controller.StepLocal(false);
+            Require(owner.Controller.StepLocal(true) && localFire.spatialBlend == 0f && !localFire.spatialize,
+                "本地成功开火应播放 2D 枪声。");
+            localAction.spatialBlend = 0.5f;
+            Require(gun.TryReload() && localAction.spatialBlend == 0f && !localAction.spatialize,
+                "本地开始换弹应播放 2D 音效。");
+            localAction.spatialBlend = 0.5f;
+            for (uint tick = 0; tick < gun.Config.ReloadTicks; tick++) owner.Controller.StepLocal(false);
+            Require(localAction.spatialBlend == 0f && !localAction.spatialize, "本地换弹完成应播放 2D 音效。");
+
+            Invoke(audio, "OnDisable");
+            localFire.spatialBlend = 0.5f;
+            Require(owner.Controller.StepLocal(true) && localFire.spatialBlend == 0.5f, "注销事件后成功开火应保持静音。");
+            Invoke(audio, "OnEnable");
+            for (uint tick = 0; tick < gun.Config.ShotIntervalTicks; tick++) owner.Controller.StepLocal(false);
+            Require(owner.Controller.StepLocal(true) && localFire.spatialBlend == 0f, "重新注册事件后应恢复本地枪声。");
+
+            Invoke(audio, "LoadClips", new object[] { null });
+            localFire.spatialBlend = 0.5f;
+            localAction.spatialBlend = 0.5f;
+            for (uint tick = 0; tick < gun.Config.ShotIntervalTicks; tick++) owner.Controller.StepLocal(false);
+            Require(owner.Controller.StepLocal(true) && localFire.spatialBlend == 0.5f, "缺少音频资源时成功开火应保持静音。");
+            Require(gun.TryReload() && localAction.spatialBlend == 0.5f, "缺少音频资源时开始换弹应保持静音。");
+            for (uint tick = 0; tick < gun.Config.ReloadTicks; tick++) owner.Controller.StepLocal(false);
+            Require(localAction.spatialBlend == 0.5f, "缺少音频资源时换弹完成应保持静音。");
+            Require(owner.Holder.SelectSlot(WeaponSlot.Knife) && owner.Holder.SelectSlot(WeaponSlot.Rifle) &&
+                    localAction.spatialBlend == 0.5f, "缺少音频资源时切枪应保持静音。");
+            Invoke(audio, "OnDisable");
+
+            remote.SetRole(PawnRole.Interpolated);
+            remote.EquipRifle();
+            PlayerAudioController remoteAudio = AttachAudio(remote, resources, out AudioSource remoteFire, out AudioSource remoteAction);
+            Require(remote.Controller.PresentRemoteWeaponSwitch(WeaponSlot.Knife) &&
+                    remote.Controller.PresentRemoteWeaponSwitch(WeaponSlot.Rifle) && remoteAction.spatialBlend == 0.5f,
+                "远端切刀和切回 AK47 均应保持静音。");
+            Require(remote.Controller.PresentRemoteFire(WeaponSlot.Rifle) && remoteFire.spatialBlend == 1f && remoteFire.spatialize,
+                "远端枪声应开启 3D 空间化。");
+            Require(remote.Controller.PresentRemoteReload(WeaponSlot.Rifle) && remoteAction.spatialBlend == 1f && remoteAction.spatialize,
+                "远端开始换弹应开启 3D 空间化。");
+            remoteAction.spatialBlend = 0.5f;
+            Require(remote.Controller.PresentRemoteActionCanceled(WeaponSlot.Rifle, GunState.Reloading) && remoteAction.spatialBlend == 0.5f,
+                "取消远端换弹应保持静音。");
+            Require(remote.Controller.PresentRemoteReload(WeaponSlot.Rifle), "远端再次开始换弹应成功。");
+            remoteAction.spatialBlend = 0.5f;
+            ExpireRemoteAction(remote.Controller);
+            Invoke(remote.Controller, "Update");
+            Require(remoteAction.spatialBlend == 1f && remoteAction.spatialize, "远端换弹完成应开启 3D 空间化。");
+            Invoke(remoteAudio, "OnDisable");
+        }
+
+        private static PlayerAudioController AttachAudio(PreviewScope scope, IAudioResourceProvider resources,
+            out AudioSource fire, out AudioSource action)
+        {
+            var audio = scope.Root.AddComponent<PlayerAudioController>();
+            var player = scope.Root.GetComponent<AudioPlayer>();
+            var channels = (Dictionary<int, AudioChannel>)typeof(AudioPlayer).GetField("_channels", PrivateInstance).GetValue(player);
+            fire = CreateChannel(AudioChannelType.Weapon.FIRE);
+            action = CreateChannel(AudioChannelType.Weapon.RELOAD);
+            Invoke(audio, "Awake");
+            Invoke(audio, "LoadClips", resources);
+            Invoke(audio, "OnEnable");
+            return audio;
+
+            AudioSource CreateChannel(int id)
+            {
+                var source = scope.Root.AddComponent<AudioSource>();
+                source.playOnAwake = false;
+                source.mute = true;
+                source.spatialBlend = 0.5f;
+                channels.Add(id, new AudioChannel(source));
+                return source;
+            }
+        }
+
+        private static void TestKnifeDrawAudioRouting()
+        {
+            using var owner = new PreviewScope();
+            using var remote = new PreviewScope();
+            owner.EquipRifle();
+            var motion = owner.Root.AddComponent<PlayerMotionController>();
+            motion.SetView(EPlayerModelType.FP);
+            typeof(PlayerBrain).GetField("<Motion>k__BackingField", PrivateInstance).SetValue(owner.Brain, motion);
+            var resources = new AudioResourceManager();
+            PlayerAudioController audio = AttachAudio(owner, resources, out _, out AudioSource localAction);
+            ClientManager client = owner.CreateClient();
+            client.Players.Add(73, owner.Root);
+            FieldInfo secondDraw = typeof(KnifeController).GetField("_useSecondDraw", PrivateInstance);
+            PropertyInfo usesSecondDraw = typeof(KnifeController).GetProperty("UsesSecondDraw", PrivateInstance | BindingFlags.Public);
+            Require(secondDraw != null && usesSecondDraw != null, "出刀动画与音效应共享同一个变体选择。");
+
+            ulong eventId = 0;
+            foreach (bool alternate in new[] { false, true })
+            {
+                localAction.spatialBlend = 0.5f;
+                Require(owner.Holder.SelectSlot(WeaponSlot.Knife) && localAction.spatialBlend == 0.5f,
+                    "选择刀栏时应等待实际出刀动作再播放音效。");
+                var model = owner.Holder.CurrentController as KnifeController;
+                Require(model != null && model.Knife != null, "测试应使用真实已绑定的蝴蝶刀模型。");
+                secondDraw.SetValue(model, alternate);
+                string clipName = alternate ? "bknife_draw02" : "bknife_draw01";
+                AudioClip expected = AssetDatabase.LoadAssetAtPath<AudioClip>(
+                    "Assets/Resources/CS2/Audio/Weapons/butterflyKnife/" + clipName + ".wav");
+                bool variant = (bool)usesSecondDraw.GetValue(model);
+                Require(variant == alternate && expected != null &&
+                        (AudioClip)Invoke(audio, "SelectKnifeDrawClip", variant) == expected,
+                    "出刀音效必须使用变体对应的真实音频 " + clipName);
+
+                owner.Controller.StepLocal(false);
+                Require(model.Knife.State == KnifeState.Preparing && localAction.spatialBlend == 0f && !localAction.spatialize,
+                    "本地出刀开始时应播放一次 2D 音效。");
+                localAction.spatialBlend = 0.5f;
+                PrepareEventMessage confirmation = PrepareEvent(++eventId);
+                confirmation.weaponSlot = WeaponSlot.Knife;
+                Invoke(client, "HandleNetworkEvent", confirmation);
+                PrepareEventMessage correction = PrepareEvent(++eventId);
+                correction.weaponSlot = WeaponSlot.Knife;
+                correction.serverInitiated = true;
+                Invoke(client, "HandleNetworkEvent", correction);
+                Invoke(client, "HandleNetworkEvent", correction);
+                Require(localAction.spatialBlend == 0.5f, "本地预测已开始时，权威确认或重复消息都不能重播出刀音效。");
+
+                for (uint tick = 0; tick < model.Knife.Config.PrepareTicks; tick++) owner.Controller.StepLocal(false);
+                Require(model.Knife.State == KnifeState.Ready && localAction.spatialBlend == 0.5f,
+                    "后续武器拍和出刀完成均应保持静音。");
+                owner.Controller.StepLocal(false, false, true, false);
+                Require(model.Knife.State == KnifeState.LightAttack && localAction.spatialBlend == 0.5f,
+                    "刀攻击应保持静音。");
+                Require(owner.Holder.SelectSlot(WeaponSlot.Rifle), "应能切回步枪并重新验证一次出刀。");
+            }
+            Invoke(audio, "OnDisable");
+
+            remote.SetRole(PawnRole.Interpolated);
+            PlayerAudioController remoteAudio = AttachAudio(remote, resources, out _, out AudioSource remoteAction);
+            Require(remote.Controller.PresentRemotePrepare(WeaponSlot.Knife) && remoteAction.spatialBlend == 0.5f,
+                "远端蝴蝶刀出刀应保持静音。");
+            remote.SetRole(PawnRole.Authoritative);
+            remote.Controller.StepServer(false);
+            Require(remote.Controller.KnifePresentationState == KnifeState.Preparing && remoteAction.spatialBlend == 0.5f,
+                "服务器推进出刀应保持静音。");
+            Invoke(remoteAudio, "OnDisable");
         }
 
         private static WeaponSwitchEventMessage SwitchEvent(ulong id, uint netId, WeaponSlot slot) => new()

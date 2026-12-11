@@ -95,10 +95,7 @@ namespace GamePlay.Player
             if (_holder != null)
                 _holder.OnWeaponChanged += RefreshHoldPose;
             if (_motion.IsStarted)
-            {
                 ApplyView(_motion.View);
-                ApplyLocomotion(_motion.Locomotion);
-            }
         }
 
         private void OnDisable()
@@ -283,7 +280,10 @@ namespace GamePlay.Player
                 if (view == EPlayerModelType.TP)
                 {
                     if (_mainAnimator.layerCount > DownLayer)
+                    {
                         _mainAnimator.SetLayerWeight(DownLayer, 1f);
+                        _mainAnimator.Play(GetLocomotionStateHash(_motion.Locomotion), DownLayer);
+                    }
                     if (_mainAnimator.layerCount > UpLayer)
                         _mainAnimator.SetLayerWeight(UpLayer, 1f);
                     if (_mainAnimator.layerCount > FPLayer)
@@ -301,16 +301,17 @@ namespace GamePlay.Player
         {
             if (!Application.isPlaying || _motion.View != EPlayerModelType.TP)
                 return;
-            int animation = direction switch
-            {
-                EStandRunState.N => PlayerAnimatorName.run_n,
-                EStandRunState.S => PlayerAnimatorName.run_s,
-                EStandRunState.E => PlayerAnimatorName.run_e,
-                EStandRunState.W => PlayerAnimatorName.run_w,
-                _ => PlayerAnimatorName.idle
-            };
-            _mainAnimator.CrossFade(animation, switchAnimTime, DownLayer);
+            _mainAnimator.CrossFade(GetLocomotionStateHash(direction), switchAnimTime, DownLayer);
         }
+
+        private static int GetLocomotionStateHash(EStandRunState direction) => direction switch
+        {
+            EStandRunState.N => PlayerAnimatorName.run_n,
+            EStandRunState.S => PlayerAnimatorName.run_s,
+            EStandRunState.E => PlayerAnimatorName.run_e,
+            EStandRunState.W => PlayerAnimatorName.run_w,
+            _ => PlayerAnimatorName.idle
+        };
 
         private void ApplyHoldPose(PlayerHoldPose pose) => RefreshHoldPose();
 

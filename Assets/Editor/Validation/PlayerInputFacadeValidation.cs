@@ -39,7 +39,7 @@ namespace FPSGame.Editor.Validation
             {
                 RunCase("两种实时身份各执行一次运动及武器步进，成功结果服从准备、射速和弹药", TestLiveSteps, report, ref passed);
                 RunCase("两端灵敏度不同时视角仍同步，修改灵敏度后旧输入重发与回放保持原角度", TestLookSensitivity, report, ref passed);
-                RunCase("同拍切刀先于开火，重新切枪必须完成准备", TestSwitchBeforeFire, report, ref passed);
+                RunCase("动作组件启用或禁用时均先切栏再处理开火，重新切枪必须完成准备", TestSwitchBeforeFire, report, ref passed);
                 RunCase("错误身份在运动、切栏、跳跃和枪械副作用前拒绝", TestRoleGuards, report, ref passed);
                 RunCase("运动重放模式拒绝实时门面，且没有副作用", TestReplayGuards, report, ref passed);
                 RunCase("真实接地起跳发布一次，空中再次请求不重复发布", TestGroundedJump, report, ref passed);
@@ -110,23 +110,29 @@ namespace FPSGame.Editor.Validation
         private static void TestSwitchBeforeFire()
         {
             foreach (PawnRole role in new[] { PawnRole.Predicted, PawnRole.Authoritative })
+            foreach (bool motionEnabled in new[] { true, false })
             {
                 using var scope = new PreviewScope(role);
                 AK47 gun = scope.EquipRifle();
                 for (uint tick = 1; tick <= gun.Config.PrepareTicks + 1; tick++)
-                    scope.Step(new PlayerInputFrame { tick = tick, fire = true });
+                    scope.Step(new PlayerInputFrame { tick = tick });
                 int rounds = gun.Magazine.Rounds;
+                Require(gun.GunState == GunState.Normal && rounds > 0, "测试应从已准备且有弹药的枪械开始。");
+                scope.Motion.enabled = motionEnabled;
+                string scenario = $"{role}，动作组件{(motionEnabled ? "启用" : "禁用")}";
                 uint next = gun.Config.PrepareTicks + 2;
                 PlayerLiveStepResult knife = scope.Step(new PlayerInputFrame { tick = next++, key3 = true, fire = true });
                 Require(!knife.Fired && knife.SwitchedWeaponSlot == WeaponSlot.Knife &&
+                        knife.FireWeaponSlot == WeaponSlot.Knife &&
                         scope.Holder.CurrentSlot == WeaponSlot.Knife &&
                         gun.GunState == GunState.None && gun.Magazine.Rounds == rounds,
-                    "同拍切刀必须先取消旧枪动作，Fire 不得继续驱动旧枪。");
+                    $"{scenario}时，同拍切刀与开火应先切刀并保留旧枪弹药。实际栏位 {scope.Holder.CurrentSlot}，开火 {knife.Fired}。");
                 PlayerLiveStepResult rifle = scope.Step(new PlayerInputFrame { tick = next++, key1 = true, fire = true });
                 Require(!rifle.Fired && rifle.SwitchedWeaponSlot == WeaponSlot.Rifle &&
+                        rifle.FireWeaponSlot == WeaponSlot.Rifle &&
                         ReferenceEquals(scope.Holder.CurrentWeapon, gun) &&
                         gun.GunState == GunState.Preparing && gun.Magazine.Rounds == rounds,
-                    "同拍切回枪械应对当前枪开始准备，不能绕过准备直接射击。");
+                    $"{scenario}时，同拍切回枪械应对当前枪开始准备，不能绕过准备直接射击。");
                 for (uint i = 1; i < gun.Config.PrepareTicks; i++)
                     Require(!scope.Step(new PlayerInputFrame { tick = next++, fire = true }).Fired,
                         "重新切枪也必须等待完整准备时间。");

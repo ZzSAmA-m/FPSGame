@@ -277,6 +277,8 @@ GameObject:
   - component: {fileID: 4821521968070034622}
   - component: {fileID: 9086774169611725878}
   - component: {fileID: 296922747390962949}
+  - component: {fileID: 1701086909615567730}
+  - component: {fileID: 4831261840396152734}
   m_Layer: 0
   m_Name: Player
   m_TagString: Untagged
@@ -705,6 +707,40 @@ MonoBehaviour:
   _pelvis: {fileID: 615963788786624622}
   _head: {fileID: 6769619943248118864}
   _aim: {fileID: 6459870209571349455}
+--- !u!114 &1701086909615567730
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9216788586805276984}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1d0ca88336edf8d468a1241ffee2dab9, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::Audio.AudioPlayer
+  _injectedChannelIds: 49426a3ac2260082
+  _injectedChannelNames:
+  - Weapon.FIRE
+  - Weapon.RELOAD
+  _injectedMixers:
+  - {fileID: 24100000, guid: e0f8e92890bde8c45afb158b0a1e9c97, type: 2}
+  - {fileID: 24100000, guid: e0f8e92890bde8c45afb158b0a1e9c97, type: 2}
+  _injectedMixerGroups:
+  - {fileID: -7158140131489258166, guid: e0f8e92890bde8c45afb158b0a1e9c97, type: 2}
+  - {fileID: -7158140131489258166, guid: e0f8e92890bde8c45afb158b0a1e9c97, type: 2}
+--- !u!114 &4831261840396152734
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 9216788586805276984}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b4857f2cfa904e5a964c62a371a67c04, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::GamePlay.Player.PlayerAudioController
 --- !u!1001 &1464887240275943563
 PrefabInstance:
   m_ObjectHideFlags: 0

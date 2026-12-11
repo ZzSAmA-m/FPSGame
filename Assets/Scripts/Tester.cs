@@ -16,9 +16,12 @@ public class Tester : MonoBehaviour
 
     async UniTask AudioTestmd()
     {
+        if (!GameModule.AudioResourceManager.TryRequestClip("AK47.ak47_01", out var clip))
+            return;
+
         for(int i = 0; i < 10; ++i)
         {
-            player.Play(AudioChannelType.Player.DEFAULT,GameModule.AudioResourceManager.RequestClip("AK47.ak47_01"),true);
+            player.Play(AudioChannelType.Player.DEFAULT, clip, true);
             await UniTask.WaitForSeconds(0.4f);
         }
     }
