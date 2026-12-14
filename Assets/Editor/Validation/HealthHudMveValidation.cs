@@ -36,6 +36,8 @@ namespace FPSGame.Editor.Validation
                 Apply(first, 82, 100, 1);
                 var firstBridge = Bind(first);
                 Require(label.text == "82 / 100", "已打开的 HUD 应立即取得绑定前到达的快照。");
+                Require(CombatLabel(first) == "[0]\n0/0" && ui.IsVisible<CrossHairUI>() &&
+                        Listeners(CombatHudEvent.StateChanged) == 1, "本地 HUD 应取得护甲和弹药快照，并显示准星。");
 
                 int replies = 0, broadcasts = 0;
                 void OnBroadcast(HealthHudState _) => broadcasts++;
@@ -48,6 +50,7 @@ namespace FPSGame.Editor.Validation
                     });
                     Apply(first, 82, 100, 2, armor: 10);
                     Require(replies == 1 && broadcasts == 0, "读取只应回复请求方，护甲变化也应独立于血量事件。");
+                    Require(CombatLabel(first) == "[10]\n0/0", "护甲渲染应随独立的战斗 HUD 快照更新。");
                 }
                 finally { EventCenter.RemoveListener<HealthHudState>(HealthHudEvent.StateChanged, OnBroadcast); }
 
@@ -84,13 +87,17 @@ namespace FPSGame.Editor.Validation
                 second.Shutdown();
                 Require(!ui.IsVisible<HUDUI>() && Listeners(HealthHudEvent.ReadRequested) == 0 &&
                         Listeners(HealthHudEvent.StateChanged) == 0, "本地玩家退出时应关闭 HUD 并解除两端订阅。");
-                return "PASS：初始快照、定向读取、血量推送、显隐、销毁重建、玩家切换、死亡重生和退出清理。";
+                Require(!ui.IsVisible<CrossHairUI>() && CombatLabel(second) == null &&
+                        Listeners(CombatHudEvent.ReadRequested) == 0 && Listeners(CombatHudEvent.StateChanged) == 0,
+                    "本地玩家退出时应隐藏准星并解除护甲、弹药订阅。");
+                return "PASS：初始快照、定向读取、血量和护甲独立推送、显隐、销毁重建、玩家切换、死亡重生和退出清理。";
             }
             finally
             {
                 first.Shutdown();
                 second.Shutdown();
                 ui.Kill<HUDUI>();
+                ui.Kill<CrossHairUI>();
                 Object.Destroy(first.gameObject);
                 Object.Destroy(second.gameObject);
             }
@@ -101,9 +108,14 @@ namespace FPSGame.Editor.Validation
         private static TMP_Text HealthLabel(HUDUI hud) =>
             (TMP_Text)new SerializedObject(hud).FindProperty("txt_health").objectReferenceValue;
 
+        private static string CombatLabel(PlayerStatsController owner) =>
+            (string)typeof(PlayerHUD).GetField("_text", BindingFlags.Instance | BindingFlags.NonPublic)
+                .GetValue(owner.GetComponent<PlayerHUD>());
+
         private static PlayerStatsController CreateOwner(string name)
         {
             var stats = new GameObject(name).AddComponent<PlayerStatsController>();
+            stats.gameObject.AddComponent<PlayerHUD>();
             stats.InitializeClient(true);
             return stats;
         }

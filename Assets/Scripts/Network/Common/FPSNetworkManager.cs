@@ -24,6 +24,9 @@ namespace Network.Common
         [SerializeField, Tooltip("承载 ClientManager 的客户端运行时预制体")]
         private GameObject _client;
         private NetBridge _bridge;
+        private bool _waitForClientScene;
+
+        public event Action ClientStopped;
 
         /// <summary>当前进程是专用服务器还是专用客户端。</summary>
         [Sirenix.OdinInspector.ReadOnly]
@@ -100,24 +103,35 @@ namespace Network.Common
         }
 
 
-        /// <summary>
-        /// 客户端连接完成后先发送项目协议握手，再让 Mirror 进入 Ready/AddPlayer 流程。
-        /// </summary>
-        public override void OnClientConnect()
+        /// <summary>由菜单发起的连接需要等待场景就绪，直接从对局场景启动的调试连接仍按原流程处理。</summary>
+        internal void StartClientFromMenu()
         {
-            // HelloRequest 与随后由 base 发送的 Ready/AddPlayer 都走可靠通道，
-            // 因而服务器会先验证协议，再允许会话进入 Ready。
-            _bridge.SendHelloToServer(Application.version);
-            
-            base.OnClientConnect();
+            _waitForClientScene = true;
+            StartClient();
         }
 
+        public override void OnClientConnect()
+        {
+            _bridge.SendHelloToServer(Application.version);
+            if (!_waitForClientScene)
+                base.OnClientConnect();
+        }
 
+        internal bool EnterClientScene()
+        {
+            if (!_waitForClientScene || !NetworkClient.isConnected)
+                return false;
+
+            // 对局场景的 NetworkIdentity、相机和输入已初始化，才允许 Mirror 请求生成玩家。
+            _waitForClientScene = false;
+            base.OnClientConnect();
+            return NetworkClient.ready;
+        }
 
         /// <summary>客户端停止时注销客户端 Handler 和事件订阅。</summary>
         public override void OnStopClient()
         {
-            
+            _waitForClientScene = false;
             _bridge.StopClient();
             base.OnStopClient();
             if (ClientManagerInst != null)
@@ -131,6 +145,7 @@ namespace Network.Common
             NetState = NetworkServer.active ? NetState.Server : NetState.None;
 
             ZLog.Log<FPSNetworkManager>($" 客户端已停止，模式={NetState}。");
+            ClientStopped?.Invoke();
         }
 
         /// <summary>服务器停止时逆序关闭消息入口和应用层运行时。</summary>

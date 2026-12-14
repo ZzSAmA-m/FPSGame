@@ -134,15 +134,27 @@ namespace kcp2k
                     socket.IOControl(SIO_UDP_CONNRESET, new byte[] { 0x00 }, null);
                 }
 
-                socket.Bind(new IPEndPoint(IPAddress.IPv6Any, port));
-                return socket;
+                return BindServerSocket(socket, new IPEndPoint(IPAddress.IPv6Any, port));
             }
             else
             {
                 // IPv4 socket @ "0.0.0.0" : port
                 Socket socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-                socket.Bind(new IPEndPoint(IPAddress.Any, port));
+                return BindServerSocket(socket, new IPEndPoint(IPAddress.Any, port));
+            }
+        }
+
+        static Socket BindServerSocket(Socket socket, IPEndPoint endpoint)
+        {
+            try
+            {
+                socket.Bind(endpoint);
                 return socket;
+            }
+            catch
+            {
+                socket.Dispose();
+                throw;
             }
         }
 

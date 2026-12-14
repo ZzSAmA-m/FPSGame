@@ -8,8 +8,6 @@ public class Tester : MonoBehaviour
     private AudioPlayer player;
     void Start()
     {
-        GameModule.UI.Show<HUDUI>();
-        GameModule.UI.Show<CrossHairUI>();
         player=GetComponent<AudioPlayer>();
         // AudioTestmd().Forget();
     }

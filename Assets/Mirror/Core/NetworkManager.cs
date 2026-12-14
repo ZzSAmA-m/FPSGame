@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Sockets;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.Serialization;
@@ -302,7 +303,23 @@ namespace Mirror
             ConfigureHeadlessFrameRate();
 
             // start listening to network connections
-            NetworkServer.Listen(maxConnections);
+            try
+            {
+                NetworkServer.Listen(maxConnections);
+            }
+            catch (SocketException)
+            {
+                // A failed bind can leave transport handlers registered before the
+                // server becomes active, so StopServer would skip the cleanup.
+                mode = NetworkManagerMode.Offline;
+                if (authenticator != null)
+                {
+                    authenticator.OnServerAuthenticated.RemoveListener(OnServerAuthenticated);
+                    authenticator.OnStopServer();
+                }
+                NetworkServer.Shutdown();
+                throw;
+            }
 
             // this must be after Listen(), since that registers the default message handlers
             RegisterServerMessages();

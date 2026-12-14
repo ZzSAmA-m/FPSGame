@@ -292,6 +292,7 @@ namespace Mirror
             Transport.active.OnServerDataReceived -= OnTransportData;
             Transport.active.OnServerDisconnected -= OnTransportDisconnected;
             Transport.active.OnServerError -= OnTransportError;
+            Transport.active.OnServerTransportException -= OnTransportException;
         }
 
         // Note: NetworkClient.DestroyAllClientObjects does the same on client.
